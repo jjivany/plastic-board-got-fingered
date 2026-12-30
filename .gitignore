@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+build/
+dist/
+.venv/
+.aider*
+*.log
+.plastic_board_got_fingered.json
