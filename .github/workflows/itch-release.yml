@@ -1,0 +1,134 @@
+name: Build and Deploy to itch.io
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "*.py"
+      - "assets/**"
+      - "icon.png"
+      - "prepare_web_build.py"
+      - ".github/workflows/itch-release.yml"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame-ce pyinstaller
+      - name: Build with PyInstaller
+        run: pyinstaller --name plasticboard --onefile --windowed --add-data "assets;assets" --add-data "icon.png;." --icon=icon.png main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pbgf-windows
+          path: dist/plasticboard.exe
+
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame-ce pyinstaller
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --name plasticboard --onefile --windowed --add-data "assets:assets" --add-data "icon.png:." --icon=icon.png main.py
+          cd dist
+          zip -ry PlasticBoardGotFingered-Mac.zip plasticboard.app/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pbgf-mac
+          path: dist/PlasticBoardGotFingered-Mac.zip
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pygame-ce pyinstaller
+      - name: Build with PyInstaller
+        run: pyinstaller --name plasticboard --onefile --windowed --add-data "assets:assets" --add-data "icon.png:." --icon=icon.png main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pbgf-linux
+          path: dist/plasticboard
+
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pygbag and pygame
+        run: pip install pygbag==0.8.5 pygame-ce==2.3.2
+      - name: Build WebAssembly for itch.io
+        run: |
+          mkdir -p pbgf_web
+          cp main.py park_snaking_hangers.py park_shed_bar.py physics_board.py renderer_3d.py audio_engine.py ui_helpers.py icon.png pbgf_web/
+          cp -r assets pbgf_web/
+          python -m pygbag --build pbgf_web
+          python3 prepare_web_build.py pbgf_web/build/web pbgf_web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pbgf-web
+          path: pbgf_web/build/web/
+
+  deploy-itch:
+    needs: [build-windows, build-mac, build-linux, build-web]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      ITCH_TARGET: jayjayivanygmailcom/plastic-board-got-fingered
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: artifacts
+      - name: Install Butler
+        run: |
+          curl -L -o butler.zip https://github.com/itchio/butler/releases/download/v15.29.0/butler-linux-amd64.zip
+          unzip -o butler.zip
+          mv linux-amd64/butler .
+          chmod +x butler
+      - name: Push to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "BUTLER_API_KEY secret is not set. Skipping itch.io deployment."
+            exit 0
+          fi
+          VERSION="0.2.0"
+          if [ -f "artifacts/pbgf-windows/plasticboard.exe" ]; then
+            ./butler push artifacts/pbgf-windows "$ITCH_TARGET:windows" --userversion "$VERSION"
+          fi
+          if [ -f "artifacts/pbgf-mac/PlasticBoardGotFingered-Mac.zip" ]; then
+            ./butler push artifacts/pbgf-mac/PlasticBoardGotFingered-Mac.zip "$ITCH_TARGET:mac" --userversion "$VERSION"
+          fi
+          if [ -d "artifacts/pbgf-linux" ]; then
+            ./butler push artifacts/pbgf-linux "$ITCH_TARGET:linux" --userversion "$VERSION"
+          fi
+          if [ -d "artifacts/pbgf-web" ]; then
+            ./butler push artifacts/pbgf-web "$ITCH_TARGET:html5" --userversion "$VERSION"
+          fi
+          if [ -f "plasticboard_latest.apk" ]; then
+            ./butler push plasticboard_latest.apk "$ITCH_TARGET:android" --userversion "$VERSION"
+          fi
