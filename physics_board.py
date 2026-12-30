@@ -429,6 +429,34 @@ class Fingerboard:
             elif ev == "lego_bump":
                 audio.play_lego_prop()
                 self._spawn_burst(self.x, self.y, self.z + 6.0, (90, 165, 255), 6, 85.0)
+            elif ev == "shaft_gap":
+                audio.play_hanger()
+                if "shaft_gap" in self.objectives:
+                    self.objectives["shaft_gap"] = True
+                self._add_trick("GAP THE SHAFT! (Cross-Spine)", 420, (120, 235, 255))
+                self._spawn_burst(self.x, self.y, self.z - 8.0, (140, 245, 255), 10, 110.0)
+            elif ev == "wet_floor_clear":
+                audio.play_pop()
+                if "wet_floor" in self.objectives:
+                    self.objectives["wet_floor"] = True
+                self._add_trick("SLIPPERY WHEN WET! (Cone Flyover)", 380, (255, 224, 78))
+                self._spawn_burst(self.x, self.y, self.z - 8.0, (255, 220, 72), 9, 100.0)
+            elif ev == "wrong_way_drive":
+                audio.play_trick()
+                if "wrong_way" in self.objectives:
+                    self.objectives["wrong_way"] = True
+                self._add_trick("WRONG-WAY THRUST! (Up-Lane)", 360, (255, 158, 78))
+                self._spawn_burst(self.x, self.y, self.z + 4.0, (255, 165, 78), 8, 95.0)
+            elif ev == "fountain_drop":
+                audio.play_lego_prop()
+                if "fountain_drop" in self.objectives:
+                    self.objectives["fountain_drop"] = True
+                self._add_trick("DEEP END DROP! (Food Court)", 460, (86, 238, 255))
+                self._spawn_burst(self.x, self.y, self.z + 4.0, (86, 232, 255), 14, 135.0)
+            elif ev == "lift_warp":
+                audio.play_gate()
+                self._add_trick("ATRIUM EXPRESS LIFT!", 250, (96, 245, 215))
+                self._spawn_burst(self.x, self.y, self.z + 8.0, (96, 245, 235), 14, 140.0)
             elif ev == "wall_tap":
                 audio.play_land()
 
@@ -503,13 +531,14 @@ class Fingerboard:
         self.surface_tag = stag
 
         # Canister wallride climb assist: wall-riding up the red canister side boosts cleanly onto the red lid!
-        rcx, rcy = park.CANISTER_POS
-        d_can = math.hypot(self.x - rcx, self.y - rcy)
-        if self.airborne and park.CANISTER_R <= d_can <= park.CANISTER_R + 40.0 and 20.0 <= self.z <= park.CANISTER_H + 6.0 and self.vz > -45.0 and speed > 90.0:
-            self.vz = max(self.vz, 255.0)
-            if self.z >= park.CANISTER_H - 12.0 and d_can > 1.0:
-                self.x += ((rcx - self.x) / d_can) * 85.0 * dt
-                self.y += ((rcy - self.y) / d_can) * 85.0 * dt
+        if hasattr(park, "CANISTER_POS"):
+            rcx, rcy = park.CANISTER_POS
+            d_can = math.hypot(self.x - rcx, self.y - rcy)
+            if self.airborne and park.CANISTER_R <= d_can <= park.CANISTER_R + 40.0 and 20.0 <= self.z <= park.CANISTER_H + 6.0 and self.vz > -45.0 and speed > 90.0:
+                self.vz = max(self.vz, 255.0)
+                if self.z >= park.CANISTER_H - 12.0 and d_can > 1.0:
+                    self.x += ((rcx - self.x) / d_can) * 85.0 * dt
+                    self.y += ((rcy - self.y) / d_can) * 85.0 * dt
 
         if self.airborne or self.z > gz + 2.5:
             self.airborne = True
@@ -590,9 +619,13 @@ class Fingerboard:
             self.z = gz
             self.airborne = False
 
-            # Apply slope acceleration from ramp / tape transition normals
+            # Apply slope acceleration from ramp / tape / escalator normals + tread conveyor
             self.vx += nx * self.GRAVITY * 0.65 * dt
             self.vy += ny * self.GRAVITY * 0.65 * dt
+            if hasattr(park, "conveyor_velocity"):
+                cvx, cvy = park.conveyor_velocity(stag)
+                self.vx += cvx * dt
+                self.vy += cvy * dt
 
             # Detect lip launch when cresting off top/back edge of ramp at speed!
             if prev_z > gz + 6.0 and speed > 135.0:
@@ -606,7 +639,7 @@ class Fingerboard:
                 audio.play_pop()
                 self._add_trick("Ramp Launch!", 120, (255, 215, 110))
             else:
-                # Surface rolling friction (smooth paper/tape vs sticky mat/ottoman/cardboard)
+                # Surface rolling friction (smooth paper/marble/glass vs sticky mat/ottoman/cardboard)
                 drag_map = {
                     "paper": 0.68,
                     "tape": 0.58,
@@ -616,6 +649,10 @@ class Fingerboard:
                     "ottoman": 1.65,
                     "hardwood": 1.15,
                     "sticky_mat": 4.20 if self.manual_kind is None else 0.75,
+                    "marble_tile": 0.48,
+                    "escalator_down": 0.55,
+                    "escalator_up": 0.62,
+                    "steel_spine": 0.44,
                 }
                 drag = drag_map.get(stag, 0.9)
                 decay = math.exp(-drag * dt)
@@ -630,11 +667,16 @@ class Fingerboard:
                 self.roll += (0.0 - self.roll) * 14.0 * dt
                 self.visual_yaw_off += (0.0 - self.visual_yaw_off) * 12.0 * dt
 
-                # Popsicle stick slat click-clack foley!
-                if stag == "popsicle_ramp":
+                # Popsicle stick slat / escalator ribbed tread click-clack foley!
+                if stag == "popsicle_ramp" and hasattr(park, "RAMP_Y0"):
                     slat_idx = int((self.y - park.RAMP_Y0) / ((park.RAMP_Y1 - park.RAMP_Y0) / 15.0))
                     if slat_idx != self.last_slat_idx and speed > 45.0:
                         self.last_slat_idx = slat_idx
+                        audio.play_slat()
+                elif stag in ("escalator_down", "escalator_up"):
+                    step_idx = int(self.y / 32.0)
+                    if step_idx != self.last_slat_idx and speed > 45.0:
+                        self.last_slat_idx = step_idx
                         audio.play_slat()
                 else:
                     self.last_slat_idx = -1

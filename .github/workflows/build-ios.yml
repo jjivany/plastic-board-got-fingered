@@ -54,12 +54,12 @@ jobs:
           name: plasticboard-ios
           path: bin/plasticboard-ios.ipa
 
-      - name: Upload iOS IPA to GitHub Release v0.2.0
+      - name: Upload iOS IPA to GitHub Release v0.3.0-beta3
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v0.2.0 >/dev/null 2>&1; then
-            gh release upload v0.2.0 bin/plasticboard-ios.ipa --clobber
+          if gh release view v0.3.0-beta3 >/dev/null 2>&1; then
+            gh release upload v0.3.0-beta3 bin/plasticboard-ios.ipa --clobber
           else
-            gh release create v0.2.0 bin/plasticboard-ios.ipa --title "v0.2.0 - Snaking Hangers + Even Leftiers: Shed Bar"
+            gh release create v0.3.0-beta3 bin/plasticboard-ios.ipa --prerelease --title "Beta 3 (v0.3.0-beta3) - Down the Glass Shaft"
           fi

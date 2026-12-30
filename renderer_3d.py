@@ -88,23 +88,30 @@ class Camera3D:
         self.mode_idx = (self.mode_idx + 1) % len(self.MODES)
         return self.mode
 
-    def snap_to_board(self, board):
+    def snap_to_board(self, board, park=None):
         self._chase_yaw = board.yaw
-        des_p, des_t, des_u, des_f = self._desired_pose(board)
+        des_p, des_t, des_u, des_f = self._desired_pose(board, park)
         self.pos = list(des_p)
         self.target = list(des_t)
         self.up_hint = list(des_u)
         self.fov = des_f
         self.rebuild_basis()
 
-    def _desired_pose(self, board):
+    def _desired_pose(self, board, park=None):
         mode = self.mode
+        is_downhill = bool(park is not None and getattr(park, "IS_DOWNHILL", False))
         if mode == "DIORAMA":
-            # Matches the uploaded photo's overhead perspective looking down at the 24-pack tray on the ottoman
-            des_pos = (board.x * 0.16, 175.0 + board.y * 0.16, 1090.0)
-            des_tgt = (board.x * 0.10, 25.0 + board.y * 0.10, 12.0)
-            des_up = (0.0, -1.0, 0.0)
-            des_fov = 960.0
+            if is_downhill:
+                des_pos = (board.x * 0.25, board.y + 240.0, board.z + 780.0)
+                des_tgt = (board.x * 0.20, board.y + 70.0, board.z - 25.0)
+                des_up = (0.0, -1.0, 0.0)
+                des_fov = 920.0
+            else:
+                # Matches the uploaded photo's overhead perspective looking down at the 24-pack tray on the ottoman
+                des_pos = (board.x * 0.16, 175.0 + board.y * 0.16, 1090.0)
+                des_tgt = (board.x * 0.10, 25.0 + board.y * 0.10, 12.0)
+                des_up = (0.0, -1.0, 0.0)
+                des_fov = 960.0
         elif mode == "CHASE":
             # Dynamic low skate cam behind the fingerboard
             fx = math.cos(self._chase_yaw)
@@ -114,14 +121,20 @@ class Camera3D:
             des_up = (0.0, 0.0, 1.0)
             des_fov = 760.0
         else:  # CORNER
-            # Skate-video low corner cam near bottom-right looking across the ramp & airplane
-            des_pos = (395.0 + board.x * 0.15, 515.0 + board.y * 0.12, 235.0)
-            des_tgt = (board.x * 0.55 - 20.0, board.y * 0.55 - 35.0, board.z * 0.5 + 32.0)
-            des_up = (0.0, 0.0, 1.0)
-            des_fov = 820.0
+            if is_downhill:
+                des_pos = (380.0 + board.x * 0.15, board.y + 410.0, max(120.0, board.z + 240.0))
+                des_tgt = (board.x * 0.45, board.y + 40.0, board.z + 10.0)
+                des_up = (0.0, 0.0, 1.0)
+                des_fov = 820.0
+            else:
+                # Skate-video low corner cam near bottom-right looking across the ramp & airplane
+                des_pos = (395.0 + board.x * 0.15, 515.0 + board.y * 0.12, 235.0)
+                des_tgt = (board.x * 0.55 - 20.0, board.y * 0.55 - 35.0, board.z * 0.5 + 32.0)
+                des_up = (0.0, 0.0, 1.0)
+                des_fov = 820.0
         return des_pos, des_tgt, des_up, des_fov
 
-    def update(self, dt, board):
+    def update(self, dt, board, park=None):
         # Smoothly follow travel yaw in chase cam
         diff = board.yaw - self._chase_yaw
         while diff > math.pi:
@@ -130,7 +143,7 @@ class Camera3D:
             diff += 2.0 * math.pi
         self._chase_yaw += diff * min(1.0, dt * 4.5)
 
-        des_p, des_t, des_u, des_f = self._desired_pose(board)
+        des_p, des_t, des_u, des_f = self._desired_pose(board, park)
         k = min(1.0, dt * 8.5)
         for i in range(3):
             self.pos[i] += (des_p[i] - self.pos[i]) * k
@@ -372,7 +385,7 @@ class ParkRenderer3D:
             if max(p[2] for p in pts) <= 0.5:
                 base_items.append((avg_z, clipped, shaded))
             else:
-                fg_items.append((avg_z, clipped, shaded))
+                fg_items.append((avg_z, clipped, shaded, None))
 
         base_items.sort(key=lambda item: item[0], reverse=True)
         for _, clipped, col in base_items:
@@ -396,45 +409,83 @@ class ParkRenderer3D:
         sh_scale = max(0.45, 1.0 - air_h / 260.0)
         sh_alpha = max(35, int(145 - air_h * 0.55))
         cy_b, sy_b = math.cos(board.yaw + board.visual_yaw_off), math.sin(board.yaw + board.visual_yaw_off)
-        sh_pts = []
-        for lu, lv in ((-44.0, -14.0), (44.0, -14.0), (44.0, 14.0), (-44.0, 14.0)):
-            wx = board.x + (lu * cy_b - lv * sy_b) * sh_scale
-            wy = board.y + (lu * sy_b + lv * cy_b) * sh_scale
-            c = cam.world_to_cam((wx, wy, gz + 1.4))
-            if c[2] >= 18.0:
-                sh_pts.append(cam.project_cam(c))
-        if len(sh_pts) >= 3:
-            sh_surf = self._ensure_shadow_surf(sw, sh)
-            sh_surf.fill((0, 0, 0, 0))
-            pygame.draw.polygon(sh_surf, (10, 12, 16, sh_alpha), sh_pts)
-            surface.blit(sh_surf, (0, 0))
+        shadow_in_sort = bool(getattr(park, "SHADOW_IN_SORT", False))
+        if shadow_in_sort:
+            sh_world = []
+            for lu, lv in ((-44.0, -14.0), (44.0, -14.0), (44.0, 14.0), (-44.0, 14.0)):
+                wx = board.x + (lu * cy_b - lv * sy_b) * sh_scale
+                wy = board.y + (lu * sy_b + lv * cy_b) * sh_scale
+                sh_world.append(cam.world_to_cam((wx, wy, gz + 2.8)))
+            sh_clip = _clip_poly_near(sh_world, 18.0)
+            if len(sh_clip) >= 3:
+                avg_z = sum(c[2] for c in sh_clip) / len(sh_clip) - 3.5
+                fg_items.append((avg_z, sh_clip, (10, 12, 16, sh_alpha), None))
+        else:
+            sh_pts = []
+            for lu, lv in ((-44.0, -14.0), (44.0, -14.0), (44.0, 14.0), (-44.0, 14.0)):
+                wx = board.x + (lu * cy_b - lv * sy_b) * sh_scale
+                wy = board.y + (lu * sy_b + lv * cy_b) * sh_scale
+                c = cam.world_to_cam((wx, wy, gz + 1.4))
+                if c[2] >= 18.0:
+                    sh_pts.append(cam.project_cam(c))
+            if len(sh_pts) >= 3:
+                sh_surf = self._ensure_shadow_surf(sw, sh)
+                sh_surf.fill((0, 0, 0, 0))
+                pygame.draw.polygon(sh_surf, (10, 12, 16, sh_alpha), sh_pts)
+                surface.blit(sh_surf, (0, 0))
 
-        # 5. Collect lid decals, LEGO plane, & Tech Deck board into unified fg_items painter's sort
+        # 5. Collect lid decals, translucent glass, dynamic props, & Tech Deck board into unified painter's sort
         for pts, col in park.lid_decals:
             cam_pts = [cam.world_to_cam(p) for p in pts]
             clipped = _clip_poly_near(cam_pts, 18.0)
             if len(clipped) >= 3:
                 # Bias (-3.0) sits cleanly atop red canister lid while staying under board (-6.0)
                 avg_z = sum(c[2] for c in clipped) / len(clipped) - 3.0
-                fg_items.append((avg_z, clipped, col))
+                fg_items.append((avg_z, clipped, col, None))
+
+        for pts, col_rgba, edge_rgba in getattr(park, "static_glass_faces", ()):
+            cam_pts = [cam.world_to_cam(p) for p in pts]
+            clipped = _clip_poly_near(cam_pts, 18.0)
+            if len(clipped) >= 3:
+                avg_z = sum(c[2] for c in clipped) / len(clipped)
+                fg_items.append((avg_z, clipped, col_rgba, edge_rgba))
 
         for pts, col, do_shade in park.dynamic_plane_faces(t_sec):
             cam_pts = [cam.world_to_cam(p) for p in pts]
             clipped = _clip_poly_near(cam_pts, 18.0)
             if len(clipped) >= 3:
-                avg_z = sum(c[2] for c in clipped) / len(clipped)
-                fg_items.append((avg_z, clipped, self._shade_color(pts, col, do_shade)))
+                avg_z = sum(c[2] for c in clipped) / len(clipped) - 1.5
+                fg_items.append((avg_z, clipped, self._shade_color(pts, col, do_shade), None))
 
         for pts, col, do_shade in self._board_faces(board):
             cam_pts = [cam.world_to_cam(p) for p in pts]
             clipped = _clip_poly_near(cam_pts, 18.0)
             if len(clipped) >= 3:
                 avg_z = sum(c[2] for c in clipped) / len(clipped) - 6.0
-                fg_items.append((avg_z, clipped, self._shade_color(pts, col, do_shade)))
+                fg_items.append((avg_z, clipped, self._shade_color(pts, col, do_shade), None))
 
         fg_items.sort(key=lambda item: item[0], reverse=True)
-        for _, clipped, col in fg_items:
-            pygame.draw.polygon(surface, col, [cam.project_cam(c) for c in clipped])
+        for _, clipped, col, edge_col in fg_items:
+            scr = [cam.project_cam(c) for c in clipped]
+            if len(col) == 4:
+                xs = [p[0] for p in scr]
+                ys = [p[1] for p in scr]
+                bx0 = max(0, int(min(xs)) - 2)
+                by0 = max(0, int(min(ys)) - 2)
+                bx1 = min(sw, int(max(xs)) + 3)
+                by1 = min(sh, int(max(ys)) + 3)
+                if bx1 > bx0 and by1 > by0:
+                    sh_surf = self._ensure_shadow_surf(sw, sh)
+                    clip_r = pygame.Rect(bx0, by0, bx1 - bx0, by1 - by0)
+                    sh_surf.set_clip(clip_r)
+                    sh_surf.fill((0, 0, 0, 0), clip_r)
+                    pygame.draw.polygon(sh_surf, col, scr)
+                    if edge_col is not None:
+                        pygame.draw.polygon(sh_surf, edge_col, scr, 2)
+                    sh_surf.set_clip(None)
+                    surface.blit(sh_surf, clip_r, clip_r)
+            else:
+                pygame.draw.polygon(surface, col, scr)
 
         # 6. Raised vector lines (flame stick red-marker scribbles)
         for p1, p2, col, width in park.static_lines:
@@ -447,11 +498,13 @@ class ParkRenderer3D:
             if proj is None:
                 continue
             sx, sy, depth = proj
-            p2 = (lbl["pos"][0] + lbl["dir"][0] * 40.0, lbl["pos"][1] + lbl["dir"][1] * 40.0, lbl["pos"][2] + lbl["dir"][2] * 40.0)
-            proj2 = cam.project_world(p2)
             ang = 0.0
-            if proj2 is not None:
-                ang = -math.degrees(math.atan2(proj2[1] - sy, proj2[0] - sx))
+            ldir = lbl.get("dir")
+            if ldir is not None:
+                p2 = (lbl["pos"][0] + ldir[0] * 40.0, lbl["pos"][1] + ldir[1] * 40.0, lbl["pos"][2] + ldir[2] * 40.0)
+                proj2 = cam.project_world(p2)
+                if proj2 is not None:
+                    ang = -math.degrees(math.atan2(proj2[1] - sy, proj2[0] - sx))
             scale = max(0.45, min(1.5, 920.0 / depth))
             fsize = max(12, int(lbl["size"] * scale))
             txt_surf = self._get_label_font(fsize).render(lbl["text"], True, lbl["color"])

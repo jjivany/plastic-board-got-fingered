@@ -60,6 +60,7 @@ from pygame.locals import (
 )
 
 from audio_engine import FingerboardAudioEngine
+from park_glass_escalator import GlassEscalatorPark
 from park_shed_bar import ShedBarPark
 from park_snaking_hangers import SnakingHangersPark
 from physics_board import Fingerboard
@@ -97,7 +98,7 @@ class PlasticBoardGame:
         self.game_mode = "SNAKE"  # SNAKE, CHALLENGE, FREE
         self.show_touch_pads = True
 
-        self.levels = [SnakingHangersPark(), ShedBarPark()]
+        self.levels = [SnakingHangersPark(), ShedBarPark(), GlassEscalatorPark()]
         self.level_idx = 0
         self.park = self.levels[self.level_idx]
         self.board = Fingerboard(self.park)
@@ -180,6 +181,12 @@ class PlasticBoardGame:
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_caption(f"{GAME_TITLE} - {self.park.TITLE}")
+        try:
+            icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
+            if os.path.exists(icon_path):
+                pygame.display.set_icon(pygame.image.load(icon_path))
+        except Exception:
+            pass
 
         try:
             allowed = [QUIT, KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE]
@@ -218,7 +225,7 @@ class PlasticBoardGame:
         self.font_xs = CachedFont(pygame.font.Font(None, 24))
 
         self._layout_ui()
-        self.cam.snap_to_board(self.board)
+        self.cam.snap_to_board(self.board, self.park)
 
     def select_level(self, idx):
         self.level_idx = idx % len(self.levels)
@@ -231,9 +238,13 @@ class PlasticBoardGame:
         cy = self.canvas_h // 2
         top_menu = max(555, cy - 80)
 
+        tab_w = 258
+        tab_gap = 14
+        tot_w = tab_w * len(self.levels) + tab_gap * max(0, len(self.levels) - 1)
+        tx0 = cx - tot_w // 2
         self.level_tabs = [
-            (0, pygame.Rect(cx - 388, 294, 376, 62)),
-            (1, pygame.Rect(cx + 12, 294, 376, 62)),
+            (i, pygame.Rect(tx0 + i * (tab_w + tab_gap), 294, tab_w, 62))
+            for i in range(len(self.levels))
         ]
 
         self.menu_buttons = [
@@ -299,7 +310,7 @@ class PlasticBoardGame:
         self.pad_holds.clear()
         self.last_two_angle = None
         self.last_two_mid = None
-        self.cam.snap_to_board(self.board)
+        self.cam.snap_to_board(self.board, self.park)
         self.app_state = "PLAY"
 
     def _finish_heat(self, won=False):
@@ -668,13 +679,17 @@ class PlasticBoardGame:
             if all(self.board.objectives.values()) and not self._challenge_won:
                 self._finish_heat(won=True)
 
-        self.cam.update(dt, self.board)
+        self.cam.update(dt, self.board, self.park)
 
     def _draw_menu(self):
         # Live rotating 3D diorama showcase of the active selected level behind the menu!
         ang = self.t_sec * 0.24
-        self.cam.pos = [math.sin(ang) * 460.0, 420.0 + math.cos(ang) * 180.0, 740.0]
-        self.cam.target = [0.0, -35.0, 25.0]
+        if getattr(self.park, "IS_DOWNHILL", False):
+            self.cam.pos = [math.sin(ang) * 520.0, 480.0 + math.cos(ang) * 260.0, 780.0]
+            self.cam.target = [0.0, -30.0, 110.0]
+        else:
+            self.cam.pos = [math.sin(ang) * 460.0, 420.0 + math.cos(ang) * 180.0, 740.0]
+            self.cam.target = [0.0, -35.0, 25.0]
         self.cam.up_hint = [0.0, 0.0, 1.0]
         self.cam.fov = 900.0
         self.cam.rebuild_basis()
@@ -691,11 +706,16 @@ class PlasticBoardGame:
         draw_outlined_text(self.canvas, self.font_title, "PLASTIC BOARD", (255, 224, 96), (18, 22, 32), center=(cx, 154), offset=4)
         draw_outlined_text(self.canvas, self.font_title, "GOT FINGERED", (78, 232, 255), (18, 22, 32), center=(cx, 228), offset=4)
 
+        tab_colors = (
+            (214, 66, 56, 235),
+            (208, 128, 42, 235),
+            (32, 168, 194, 235),
+        )
         for lidx, rect in self.level_tabs:
             lvl = self.levels[lidx]
             selected = lidx == self.level_idx
             hov = rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
-            col = (214, 66, 56, 235) if (selected and lidx == 0) else ((208, 128, 42, 235) if selected else (54, 64, 86, 185))
+            col = tab_colors[lidx % len(tab_colors)] if selected else (54, 64, 86, 185)
             draw_glass_rect(self.canvas, rect, col, border_radius=22, is_hovered=(selected or hov))
             draw_outlined_text(self.canvas, self.font_xs, lvl.SHORT_NAME, (255, 255, 255), (20, 14, 14), center=rect.center, offset=2)
 

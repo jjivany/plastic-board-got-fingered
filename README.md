@@ -2,7 +2,7 @@
 
 A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding game built around tongue-in-cheek DIY household skateparks.
 
-- **Android Demo APK (v0.2.0 — Levels 1 & 2)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
+- **Beta 3 APK (`v0.3.0-beta3` — Levels 1, 2 & 3)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
 - **Play Online (GitHub Pages)**: https://jjivany.github.io/plastic-board-got-fingered/
 - **Source Repository**: https://github.com/jjivany/plastic-board-got-fingered
 
@@ -21,6 +21,13 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding 
 - **Red Cap Stall**: Wallride atop the top-left red-capped lubricant spray can.
 - **Back-Pocket Snaker**: Grind or gap the protruding **chrome box-end wrench** off the plywood workbench edge while avoiding the sticky bar spill mat.
 - **Even Leftier Stance (`[LEFTY]` / `F`)**: Toggle Left-Handed / Southpaw stance for a **1.5x** point multiplier on every trick!
+
+### Level 3: "Down the Glass Shaft"
+- **Rubbing the Rubber**: Lock into long downhill boardslides on the black rubber escalator handrails across Flight 1 or Flight 2.
+- **Gap the Shaft**: Ollie cross-lane over the brushed-steel center spine and brass dome skate-stoppers.
+- **Slippery When Wet**: Launch clean over the mid-level mezzanine's yellow **WET FLOOR** A-frame sign.
+- **Wrong-Way Thrust**: Carve against or grind along the upward-moving amber **UP Escalator** lane for reverse conveyor risk.
+- **Deep End Drop**: Bomb Flight 2 off the chrome comb-plate kicker into the Food Court marble atrium, turquoise fountain planter rim, and **Atrium Express Lift** loop pad.
 
 ## Run on Desktop
 ```bash
