@@ -8,6 +8,8 @@ import sys
 import pygame
 
 IS_ANDROID = hasattr(sys, "getandroidapilevel") or "ANDROID_ARGUMENT" in os.environ
+IS_IOS = sys.platform == "ios"
+IS_MOBILE = IS_ANDROID or IS_IOS
 IS_WEB = hasattr(sys, "platform") and sys.platform == "emscripten"
 
 BASE_WIDTH = 960

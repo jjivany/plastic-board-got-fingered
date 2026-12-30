@@ -68,6 +68,8 @@ from ui_helpers import (
     BASE_HEIGHT,
     BASE_WIDTH,
     IS_ANDROID,
+    IS_IOS,
+    IS_MOBILE,
     IS_WEB,
     PHYSICS_FPS,
     CachedFont,
@@ -142,6 +144,8 @@ class PlasticBoardGame:
         if IS_ANDROID:
             app_dir = os.path.dirname(os.path.abspath(__file__))
             base = os.environ.get("ANDROID_PRIVATE", app_dir)
+        elif IS_IOS:
+            base = os.path.expanduser("~/Documents")
         else:
             base = os.path.expanduser("~")
         return os.path.join(base, ".plastic_board_got_fingered.json")
@@ -186,7 +190,7 @@ class PlasticBoardGame:
         except Exception:
             pass
 
-        if IS_ANDROID:
+        if IS_MOBILE:
             info = pygame.display.Info()
             if info.current_w > 0 and info.current_h > 0:
                 self.canvas_h = max(BASE_HEIGHT, int(self.canvas_w * (info.current_h / info.current_w)))
@@ -271,7 +275,7 @@ class PlasticBoardGame:
 
     def scale_pos(self, pos):
         """Map screen window coordinates into logical canvas space."""
-        if IS_ANDROID or IS_WEB:
+        if IS_MOBILE or IS_WEB:
             return pygame.math.Vector2(pos[0], pos[1])
         ww, wh = self.screen.get_size()
         scale = min(ww / self.canvas_w, wh / self.canvas_h)
@@ -483,7 +487,7 @@ class PlasticBoardGame:
                 self.running = False
                 return
 
-            if event.type == VIDEORESIZE and not IS_ANDROID and not IS_WEB:
+            if event.type == VIDEORESIZE and not IS_MOBILE and not IS_WEB:
                 self.screen = pygame.display.set_mode((max(320, event.w), max(420, event.h)), RESIZABLE | DOUBLEBUF)
 
             elif event.type == getattr(pygame, "FINGERDOWN", 1792):
@@ -897,7 +901,7 @@ class PlasticBoardGame:
                 self._draw_overlay_modal(title, tcol, stats, self.over_buttons)
 
         # Present canvas cleanly onto window (with centered scaling on desktop)
-        if IS_ANDROID or IS_WEB:
+        if IS_MOBILE or IS_WEB:
             self.screen.blit(self.canvas, (0, 0))
         else:
             ww, wh = self.screen.get_size()
@@ -932,7 +936,7 @@ class PlasticBoardGame:
 
 
 async def main():
-    if not IS_ANDROID and not IS_WEB:
+    if not IS_MOBILE and not IS_WEB:
         os.chdir(os.path.dirname(os.path.abspath(__file__)))
     game = PlasticBoardGame()
     game.setup()
