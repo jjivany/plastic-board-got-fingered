@@ -79,19 +79,34 @@ def make_cylinder_faces(cx, cy, z0, z1, radius, sides, side_color, top_color, la
 
 
 class GrindRail:
-    """3D line-segment rail collider with name and material tag."""
+    """3D line-segment rail collider with name, material tag, and optional objective key."""
 
-    def __init__(self, name, p1, p2, radius=14.0, material="wood", bonus=250):
+    def __init__(self, name, p1, p2, radius=14.0, material="wood", bonus=250, obj_key=None):
         self.name = name
         self.p1 = p1  # (x, y, z)
         self.p2 = p2  # (x, y, z)
         self.radius = radius
         self.material = material
         self.bonus = bonus
+        self.obj_key = obj_key
 
 
 class SnakingHangersPark:
     """Complete 3D world model & skate surface query engine for Level 1."""
+
+    LEVEL_ID = "snaking_hangers"
+    TITLE = "Snaking Hangers"
+    SHORT_NAME = "LVL 1: SNAKING HANGERS"
+    BACKDROP_COLORS = ((176, 166, 150), (118, 82, 48))
+    SPAWN_POSE = (-135.0, 285.0, 1.0, -math.pi * 0.48)
+
+    OBJECTIVES_SPEC = [
+        ("hangar_gap", "Hangar Gap (Over LEGO Plane)"),
+        ("red_lid", "Red Lid Drop (Land on Canister)"),
+        ("flame_rail", "Flame Stick 50-50 (Right Rail)"),
+        ("ramp_air", "Glue-Seam Air (Popsicle Ramp)"),
+        ("hanger_snake", "Snaking The Hanger (Plastic Hook)"),
+    ]
 
     # Tray playable bounds
     TRAY_W = 680.0
@@ -165,6 +180,7 @@ class SnakingHangersPark:
                 radius=18.0,
                 material="wood",
                 bonus=300,
+                obj_key="flame_rail",
             ),
             GrindRail(
                 "Glue-Seam Spine",
@@ -189,6 +205,7 @@ class SnakingHangersPark:
                 radius=19.0,
                 material="hanger",
                 bonus=450,
+                obj_key="hanger_snake",
             ),
             GrindRail(
                 "Hanger Stem",
@@ -197,6 +214,7 @@ class SnakingHangersPark:
                 radius=15.0,
                 material="hanger",
                 bonus=350,
+                obj_key="hanger_snake",
             ),
             # Left & Right LEGO wing spars
             self._plane_rail("LEGO Wing Rail", (-108.0, -28.0, 44.0), (108.0, -28.0, 44.0), bonus=380),

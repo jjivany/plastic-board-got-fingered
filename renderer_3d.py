@@ -188,13 +188,25 @@ class ParkRenderer3D:
 
     def __init__(self):
         self.label_font_cache = {}
-        self.shadow_surf = pygame.Surface((BASE_WIDTH, BASE_HEIGHT), pygame.SRCALPHA)
-        # Prebuild warm living-room backdrop gradient (avoid .convert() before display init)
-        self.bg_grad = pygame.Surface((BASE_WIDTH, BASE_HEIGHT))
-        for y in range(0, BASE_HEIGHT, 8):
-            t = y / float(BASE_HEIGHT)
-            col = lerp_color((176, 166, 150), (118, 82, 48), min(1.0, t * 1.15))
-            pygame.draw.rect(self.bg_grad, col, (0, y, BASE_WIDTH, 8))
+        self.shadow_surf = None
+        self.bg_cache = {}
+
+    def _get_bg(self, w, h, colors):
+        key = (w, h, colors)
+        surf = self.bg_cache.get(key)
+        if surf is None:
+            surf = pygame.Surface((w, h))
+            c_top, c_bot = colors
+            for y in range(0, h, 8):
+                t = y / float(max(1, h))
+                pygame.draw.rect(surf, lerp_color(c_top, c_bot, min(1.0, t * 1.15)), (0, y, w, 8))
+            self.bg_cache[key] = surf
+        return surf
+
+    def _ensure_shadow_surf(self, w, h):
+        if self.shadow_surf is None or self.shadow_surf.get_size() != (w, h):
+            self.shadow_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        return self.shadow_surf
 
     def _get_label_font(self, size):
         f = self.label_font_cache.get(size)
@@ -334,7 +346,11 @@ class ParkRenderer3D:
 
     def render(self, surface, park, board, cam, t_sec, active_gate_idx=0, show_gates=False, finger_points=None):
         """Render the complete 3D park, board, gates, shadows, and touch points."""
-        surface.blit(self.bg_grad, (0, 0))
+        sw, sh = surface.get_size()
+        cam.cx_mid = sw * 0.5
+        cam.cy_mid = sh * 0.5
+        colors = getattr(park, "BACKDROP_COLORS", ((176, 166, 150), (118, 82, 48)))
+        surface.blit(self._get_bg(sw, sh, colors), (0, 0))
 
         # 1. Hardwood floor planks + plank seam lines (strictly below ottoman!)
         for pts, col in park.static_ground_polys:
@@ -388,9 +404,10 @@ class ParkRenderer3D:
             if c[2] >= 18.0:
                 sh_pts.append(cam.project_cam(c))
         if len(sh_pts) >= 3:
-            self.shadow_surf.fill((0, 0, 0, 0))
-            pygame.draw.polygon(self.shadow_surf, (10, 12, 16, sh_alpha), sh_pts)
-            surface.blit(self.shadow_surf, (0, 0))
+            sh_surf = self._ensure_shadow_surf(sw, sh)
+            sh_surf.fill((0, 0, 0, 0))
+            pygame.draw.polygon(sh_surf, (10, 12, 16, sh_alpha), sh_pts)
+            surface.blit(sh_surf, (0, 0))
 
         # 5. Collect lid decals, LEGO plane, & Tech Deck board into unified fg_items painter's sort
         for pts, col in park.lid_decals:
@@ -486,6 +503,7 @@ class ParkRenderer3D:
 
         # 10. Active finger touch indicators (Touchgrind tactile finger pads!)
         if finger_points:
+            pad_dot = (255, 198, 68) if getattr(board, "lefty_stance", False) else (70, 225, 255)
             for fx, fy in finger_points:
                 pygame.draw.circle(surface, (255, 255, 255), (int(fx), int(fy)), 26, 3)
-                pygame.draw.circle(surface, (70, 225, 255), (int(fx), int(fy)), 12)
+                pygame.draw.circle(surface, pad_dot, (int(fx), int(fy)), 12)

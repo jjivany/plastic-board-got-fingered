@@ -57,26 +57,33 @@ class Fingerboard:
     BOARD_LEN = 92.0
     BOARD_WID = 30.0
 
-    def __init__(self):
+    def __init__(self, park=None):
         self.particles = []
-        self.objectives = {
-            "hangar_gap": False,
-            "red_lid": False,
-            "flame_rail": False,
-            "ramp_air": False,
-            "hanger_snake": False,
-        }
-        self.reset()
+        self.objectives = {}
+        self.lefty_stance = False
+        self.reset(park)
 
-    def reset(self):
-        self.x = -135.0
-        self.y = 285.0
-        self.z = 1.0
+    def reset(self, park=None):
+        if park is not None:
+            sx, sy, sz, syaw = park.SPAWN_POSE
+            self.objectives = {key: False for key, _ in park.OBJECTIVES_SPEC}
+        else:
+            sx, sy, sz, syaw = (-135.0, 285.0, 1.0, -math.pi * 0.48)
+            self.objectives = {
+                "hangar_gap": False,
+                "red_lid": False,
+                "flame_rail": False,
+                "ramp_air": False,
+                "hanger_snake": False,
+            }
+        self.x = sx
+        self.y = sy
+        self.z = sz
         self.vx = 0.0
         self.vy = 0.0
         self.vz = 0.0
 
-        self.yaw = -math.pi * 0.48  # Facing up toward the bird mask & plane
+        self.yaw = syaw
         self.visual_yaw_off = 0.0
         self.pitch = 0.0
         self.roll = 0.0
@@ -89,9 +96,10 @@ class Fingerboard:
         self.active_rail = None
         self.rail_t = 0.0
         self.rail_dir = 1.0
-        self.manual_kind = None  # "Manual" or "Nose Manual"
+        self.manual_kind = None
         self.surface_tag = "cardboard"
         self.last_slat_idx = -1
+        self.lefty_stance = False
 
         self.pop_charge = 0.0
         self.charging_pop = False
@@ -118,11 +126,21 @@ class Fingerboard:
         self.banner_timer = 0.0
         self.banner_color = (255, 224, 96)
 
-        self.finger_targets = []  # Screen positions for ghost finger tips when riding
+        self.finger_targets = []
+
+    def toggle_lefty(self):
+        self.lefty_stance = not self.lefty_stance
+        self.banner_text = "EVEN LEFTIER! (1.5x)" if self.lefty_stance else "REGULAR STANCE"
+        self.banner_timer = 1.15
+        self.banner_color = (255, 200, 72) if self.lefty_stance else (200, 220, 240)
+        return self.lefty_stance
 
     def _add_trick(self, label, pts, color=(255, 224, 96)):
         if self.bail_timer > 0.0:
             return
+        if self.lefty_stance:
+            pts = int(pts * 1.5)
+            label = f"Lefty {label}"
         if not self.combo_tricks or self.combo_tricks[-1] != label:
             self.combo_tricks.append(label)
             self.combo_mult = min(12, self.combo_mult + 1 if len(self.combo_tricks) > 1 else 1)
@@ -387,7 +405,7 @@ class Fingerboard:
             self.vx *= scale
             self.vy *= scale
 
-        # Check horizontal collisions (canister, tape roll, plane, tray walls)
+        # Check horizontal collisions (canister, tape roll, plane/PVC, tray walls)
         events = park.resolve_horizontal_colliders(self)
         for ev in events:
             if ev == "canister_hit":
@@ -398,25 +416,43 @@ class Fingerboard:
                 self._add_trick("Tape Roll Transfer", 160, (245, 230, 175))
             elif ev == "hangar_gap":
                 audio.play_lego_prop()
-                self.objectives["hangar_gap"] = True
+                if "hangar_gap" in self.objectives:
+                    self.objectives["hangar_gap"] = True
                 self._add_trick("HANGAR GAP! (LEGO Plane)", 400, (120, 210, 255))
                 self._spawn_burst(self.x, self.y, self.z - 12.0, (220, 240, 255), 10, 110.0)
+            elif ev == "pvc_pullover":
+                audio.play_pop()
+                if "pvc_pullover" in self.objectives:
+                    self.objectives["pvc_pullover"] = True
+                self._add_trick("CLEAN PULLOVER! (PVC Rag)", 400, (255, 165, 120))
+                self._spawn_burst(self.x, self.y, self.z - 10.0, (220, 90, 95), 9, 105.0)
             elif ev == "lego_bump":
                 audio.play_lego_prop()
                 self._spawn_burst(self.x, self.y, self.z + 6.0, (90, 165, 255), 6, 85.0)
             elif ev == "wall_tap":
                 audio.play_land()
 
-        # Check Hanger Snaker air gap (over protruding white plastic hanger)
+        # Check Hanger / Chrome Wrench Snaker air gap
         if self.airborne and not self.hanger_gap_awarded:
-            _, _, _, _, dist_h, dz_h = _closest_point_on_segment_3d(
-                self.x, self.y, self.z, park.HANGER_BAR_A, park.HANGER_BAR_B
-            )
-            if dist_h < 58.0 and dz_h > 8.0 and self.z > 54.0:
-                self.hanger_gap_awarded = True
-                self.objectives["hanger_snake"] = True
-                audio.play_hanger()
-                self._add_trick("SNAKING THE HANGER!", 500, (255, 240, 120))
+            seg = None
+            gap_name = None
+            gap_key = None
+            if hasattr(park, "HANGER_BAR_A"):
+                seg = (park.HANGER_BAR_A, park.HANGER_BAR_B)
+                gap_name = "SNAKING THE HANGER!"
+                gap_key = "hanger_snake"
+            elif hasattr(park, "WRENCH_A"):
+                seg = (park.WRENCH_A, park.WRENCH_B)
+                gap_name = "BACK-POCKET SNAKER!"
+                gap_key = "wrench_snake"
+            if seg is not None:
+                _, _, _, _, dist_h, dz_h = _closest_point_on_segment_3d(self.x, self.y, self.z, seg[0], seg[1])
+                if dist_h < 58.0 and dz_h > 8.0 and self.z > 50.0:
+                    self.hanger_gap_awarded = True
+                    if gap_key in self.objectives:
+                        self.objectives[gap_key] = True
+                    audio.play_hanger()
+                    self._add_trick(gap_name, 500, (255, 240, 120))
 
         # Check rail grind capture while descending or close to rail
         if self.grind_cooldown <= 0.0 and self.bail_timer <= 0.0 and (self.airborne or self.z > 12.0) and self.vz <= 165.0:
@@ -451,11 +487,9 @@ class Fingerboard:
                 self.v_roll = 0.0
                 self.v_yaw_off = 0.0
 
-                if best_rail.name == "Flame Stick Rail":
-                    self.objectives["flame_rail"] = True
-                    audio.play_land()
-                elif best_rail.material == "hanger":
-                    self.objectives["hanger_snake"] = True
+                if best_rail.obj_key and best_rail.obj_key in self.objectives:
+                    self.objectives[best_rail.obj_key] = True
+                if best_rail.material == "hanger":
                     audio.play_hanger()
                 else:
                     audio.play_land()
@@ -531,13 +565,21 @@ class Fingerboard:
                     vibrate_android(14)
                     self._spawn_burst(self.x, self.y, self.z + 2.0, (220, 200, 175), 5, 65.0)
 
-                    # Special landing awards
+                    # Special landing awards (works uniformly across Level 1 & Level 2)
                     if stag == "canister":
-                        self.objectives["red_lid"] = True
-                        self._add_trick("RED CANISTER LID!", 350, (255, 115, 105))
-                    if self.air_peak_z - self.air_start_z >= 90.0 or (self.air_peak_z >= 122.0 and stag == "popsicle_ramp"):
-                        self.objectives["ramp_air"] = True
-                        self._add_trick("GLUE-SEAM BIG AIR!", 300, (255, 224, 96))
+                        if "red_lid" in self.objectives:
+                            self.objectives["red_lid"] = True
+                            self._add_trick("RED CANISTER LID!", 350, (255, 115, 105))
+                        elif "red_cap" in self.objectives:
+                            self.objectives["red_cap"] = True
+                            self._add_trick("RED CAP STALL!", 380, (255, 115, 105))
+                    if self.air_peak_z - self.air_start_z >= 88.0 or (self.air_peak_z >= 120.0 and stag == "popsicle_ramp"):
+                        if "ramp_air" in self.objectives:
+                            self.objectives["ramp_air"] = True
+                            self._add_trick("GLUE-SEAM BIG AIR!", 300, (255, 224, 96))
+                        elif "bust_nut" in self.objectives:
+                            self.objectives["bust_nut"] = True
+                            self._add_trick("BUSTING A NUT! (Big Air)", 340, (255, 224, 96))
 
                 if self.combo_score > 0:
                     self.combo_grace = 0.95
@@ -564,7 +606,7 @@ class Fingerboard:
                 audio.play_pop()
                 self._add_trick("Ramp Launch!", 120, (255, 215, 110))
             else:
-                # Surface rolling friction (smooth paper/tape vs rougher ottoman/cardboard)
+                # Surface rolling friction (smooth paper/tape vs sticky mat/ottoman/cardboard)
                 drag_map = {
                     "paper": 0.68,
                     "tape": 0.58,
@@ -573,6 +615,7 @@ class Fingerboard:
                     "cardboard": 0.88,
                     "ottoman": 1.65,
                     "hardwood": 1.15,
+                    "sticky_mat": 4.20 if self.manual_kind is None else 0.75,
                 }
                 drag = drag_map.get(stag, 0.9)
                 decay = math.exp(-drag * dt)

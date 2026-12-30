@@ -33,7 +33,7 @@ jobs:
       - name: Build WebAssembly with Pygbag
         run: |
           mkdir -p /tmp/plastic_board_got_fingered
-          cp main.py park_snaking_hangers.py physics_board.py renderer_3d.py audio_engine.py ui_helpers.py /tmp/plastic_board_got_fingered/
+          cp main.py park_snaking_hangers.py park_shed_bar.py physics_board.py renderer_3d.py audio_engine.py ui_helpers.py /tmp/plastic_board_got_fingered/
           cp -r assets /tmp/plastic_board_got_fingered/
           python -m pygbag --build /tmp/plastic_board_got_fingered
           python3 - <<'PY'

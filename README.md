@@ -1,30 +1,39 @@
-# Plastic Board Got Fingered — Level 1: Snaking Hangers
+# Plastic Board Got Fingered
 
-A playable 3D Python + Pygame-CE / Pygbag touch sports fingerboarding game based directly on the physical DIY **"Snaking Hangers"** fingerboard tray mockup.
+A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding game built around tongue-in-cheek DIY household skateparks.
 
+- **Android Demo APK (v0.2.0 — Levels 1 & 2)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
 - **Play Online (GitHub Pages)**: https://jjivany.github.io/plastic-board-got-fingered/
 - **Source Repository**: https://github.com/jjivany/plastic-board-got-fingered
 
-## Run on Desktop
-```bash
-/home/jason/wincurl/.venv/bin/python "/home/jason/wincurl/AI generated games/plastic_board_got_fingered/main.py"
-```
-
-## Run / Build for Web (Pygbag)
-```bash
-cd "/home/jason/wincurl/AI generated games"
-/home/jason/wincurl/.venv/bin/python -m pygbag plastic_board_got_fingered
-```
-*(Note: If you re-run `build_assets.py`, it regenerates the `.ogg` audio files under `assets/`.)*
-
-## Level 1: "Snaking Hangers" Landmarks & Objectives
+## Levels
+### Level 1: "Snaking Hangers"
 - **Hangar Gap**: Gap clean over the center **LEGO Twin-Prop Airplane** on the `supercoloring.com/masks` Bird-Beak sheet.
 - **Red Lid Drop**: Wallride or transfer onto the top-left **Red Canister Lid** (with tan adhesive smear).
 - **Flame Stick 50-50**: Grind the mid-right red-marker **Popsicle-Stick Rail**.
 - **Glue-Seam Air**: Launch high off the 15-slat **"Ramp for finger boarding"** popsicle-stick double ramp.
 - **Snaking The Hanger**: Grind or gap the protruding bottom-left **White Plastic Hanger** over the stitched black leather ottoman.
 
+### Level 2: "Even Leftiers: Shed Bar"
+- **Stiff Pour Boardslide**: Grind the twin wooden beer tap handles taped across empty tuna cans.
+- **Busting a Nut**: Grind or launch high off the sloped blue organizer lid's brass hex-nut & lag-bolt spine (*"Even Leftier Shed Bar"*).
+- **Clean Pullover**: Gap or grind the center **PVC elbow & greasy red shop rag** over the hardware catalog sheet.
+- **Red Cap Stall**: Wallride atop the top-left red-capped lubricant spray can.
+- **Back-Pocket Snaker**: Grind or gap the protruding **chrome box-end wrench** off the plywood workbench edge while avoiding the sticky bar spill mat.
+- **Even Leftier Stance (`[LEFTY]` / `F`)**: Toggle Left-Handed / Southpaw stance for a **1.5x** point multiplier on every trick!
+
+## Run on Desktop
+```bash
+/home/jason/wincurl/.venv/bin/python main.py
+```
+
+## Build Android APK (Buildozer)
+```bash
+source /home/jason/wincurl/.venv/bin/activate
+buildozer android debug
+```
+
 ## Hybrid Touch & Desktop Controls
 - **2-Finger Touch (Touchgrind)**: Drag two fingers to push/carve, twist to steer/shuvit, flick up fast to Ollie, flick sideways in air to Kickflip/Heelflip.
-- **1-Finger / Mouse Hybrid**: Drag anywhere to steer/push relative to camera, swipe up fast to Ollie, swipe sideways in air to Flip, or tap corner `[OLLIE]`, `[KICKFLIP]`, `[SHUVIT]`, `[MANUAL]` thumb pads.
-- **Keyboard**: `WASD`/Arrows carve & push, `Space` charge & Ollie, `Q`/`J` Kickflip, `E`/`L` Heelflip, `R`/`K` Pop Shuvit, `Shift`/`M` Manual, `C` switch Camera (`DIORAMA` / `CHASE` / `CORNER`), `T` toggle touch pads, `X` quick reset.
+- **1-Finger / Mouse Hybrid**: Drag anywhere to steer/push relative to camera, swipe up to Ollie, swipe sideways in air to Flip, or tap corner `[OLLIE]`, `[KICKFLIP]`, `[SHUVIT]`, `[MANUAL]` pads and `[LEFTY]` HUD toggle.
+- **Keyboard**: `WASD`/Arrows carve & push, `Space` charge & Ollie, `Q`/`J` Kickflip, `E`/`L` Heelflip, `R`/`K` Pop Shuvit, `Shift`/`M` Manual, `F` Lefty Stance (`1.5x`), `C` switch Camera (`DIORAMA` / `CHASE` / `CORNER`), `T` toggle touch pads, `X` quick reset.

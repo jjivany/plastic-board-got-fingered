@@ -1,7 +1,8 @@
-"""Plastic Board Got Fingered — Level 1: 'Snaking Hangers'.
+"""Plastic Board Got Fingered — Multi-Level 3D Touch Fingerboarding Game.
 
-A playable 3D touch sports fingerboarding game built with Pygame-CE & Pygbag,
-reusing WinCurl 3 UI caching, hybrid touch/mouse input, and procedural OGG/WAV audio.
+Levels:
+- Level 1: Snaking Hangers (24-Pack Tray, LEGO Plane, Popsicle Ramp & White Hanger)
+- Level 2: Even Leftiers: Shed Bar (Beer Flat, Tap Handles, Hex-Nut Ramp, PVC Rag & Chrome Wrench)
 """
 
 import asyncio
@@ -37,6 +38,7 @@ from pygame.locals import (
     K_c,
     K_d,
     K_e,
+    K_f,
     K_j,
     K_k,
     K_l,
@@ -58,6 +60,7 @@ from pygame.locals import (
 )
 
 from audio_engine import FingerboardAudioEngine
+from park_shed_bar import ShedBarPark
 from park_snaking_hangers import SnakingHangersPark
 from physics_board import Fingerboard
 from renderer_3d import Camera3D, ParkRenderer3D
@@ -75,15 +78,6 @@ from ui_helpers import (
 )
 
 GAME_TITLE = "Plastic Board Got Fingered"
-LEVEL_NAME = "Level 1: Snaking Hangers"
-
-OBJECTIVE_LABELS = [
-    ("hangar_gap", "Hangar Gap (Over LEGO Plane)"),
-    ("red_lid", "Red Lid Drop (Land on Canister)"),
-    ("flame_rail", "Flame Stick 50-50 (Right Rail)"),
-    ("ramp_air", "Glue-Seam Air (Popsicle Ramp)"),
-    ("hanger_snake", "Snaking The Hanger (Plastic Hook)"),
-]
 
 
 class PlasticBoardGame:
@@ -92,6 +86,8 @@ class PlasticBoardGame:
     def __init__(self):
         self.screen = None
         self.canvas = None
+        self.canvas_w = BASE_WIDTH
+        self.canvas_h = BASE_HEIGHT
         self.clock = None
         self.running = True
 
@@ -99,8 +95,10 @@ class PlasticBoardGame:
         self.game_mode = "SNAKE"  # SNAKE, CHALLENGE, FREE
         self.show_touch_pads = True
 
-        self.park = SnakingHangersPark()
-        self.board = Fingerboard()
+        self.levels = [SnakingHangersPark(), ShedBarPark()]
+        self.level_idx = 0
+        self.park = self.levels[self.level_idx]
+        self.board = Fingerboard(self.park)
         self.cam = Camera3D()
         self.renderer = ParkRenderer3D()
         self.audio = None
@@ -110,7 +108,7 @@ class PlasticBoardGame:
         self.active_gate_idx = 0
         self.gates_cleared = 0
         self.snake_chain = 0
-        self.high_scores = {"SNAKE": 0, "CHALLENGE": 0, "FREE": 0}
+        self.high_scores = {}
         self._challenge_won = False
 
         # Active multi-touch / mouse pointers
@@ -122,6 +120,7 @@ class PlasticBoardGame:
         self.hovered_id = None
 
         # Prebuilt rects
+        self.level_tabs = []
         self.menu_buttons = []
         self.hud_buttons = []
         self.touch_pads = []
@@ -140,8 +139,15 @@ class PlasticBoardGame:
     def _save_path(self):
         if IS_WEB:
             return None
-        base = os.path.expanduser("~")
+        if IS_ANDROID:
+            app_dir = os.path.dirname(os.path.abspath(__file__))
+            base = os.environ.get("ANDROID_PRIVATE", app_dir)
+        else:
+            base = os.path.expanduser("~")
         return os.path.join(base, ".plastic_board_got_fingered.json")
+
+    def _score_key(self, mode):
+        return f"{self.park.LEVEL_ID}_{mode}"
 
     def _load_save(self):
         path = self._save_path()
@@ -151,9 +157,8 @@ class PlasticBoardGame:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             hs = data.get("high_scores", {})
-            for k in self.high_scores:
-                if k in hs:
-                    self.high_scores[k] = int(hs[k])
+            for k, v in hs.items():
+                self.high_scores[k] = int(v)
         except Exception:
             pass
 
@@ -170,7 +175,7 @@ class PlasticBoardGame:
     def setup(self):
         pygame.display.init()
         pygame.font.init()
-        pygame.display.set_caption(f"{GAME_TITLE} - {LEVEL_NAME}")
+        pygame.display.set_caption(f"{GAME_TITLE} - {self.park.TITLE}")
 
         try:
             allowed = [QUIT, KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE]
@@ -181,21 +186,24 @@ class PlasticBoardGame:
         except Exception:
             pass
 
-        if IS_WEB:
-            self.screen = pygame.display.set_mode((BASE_WIDTH, BASE_HEIGHT), SCALED)
-        elif IS_ANDROID:
-            self.screen = pygame.display.set_mode((BASE_WIDTH, BASE_HEIGHT), FULLSCREEN | DOUBLEBUF | SCALED)
+        if IS_ANDROID:
+            info = pygame.display.Info()
+            if info.current_w > 0 and info.current_h > 0:
+                self.canvas_h = max(BASE_HEIGHT, int(self.canvas_w * (info.current_h / info.current_w)))
+            self.screen = pygame.display.set_mode((self.canvas_w, self.canvas_h), FULLSCREEN | DOUBLEBUF | SCALED)
+        elif IS_WEB:
+            self.screen = pygame.display.set_mode((self.canvas_w, self.canvas_h), SCALED)
         else:
             desk_sizes = pygame.display.get_desktop_sizes()
             desk_h = desk_sizes[0][1] if desk_sizes else 900
-            if desk_h > 0 and BASE_HEIGHT > desk_h * 0.80:
+            if desk_h > 0 and self.canvas_h > desk_h * 0.80:
                 target_h = int(desk_h * 0.80)
-                target_w = int(target_h * (BASE_WIDTH / BASE_HEIGHT))
+                target_w = int(target_h * (self.canvas_w / self.canvas_h))
                 self.screen = pygame.display.set_mode((target_w, target_h), RESIZABLE | DOUBLEBUF)
             else:
-                self.screen = pygame.display.set_mode((BASE_WIDTH, BASE_HEIGHT), RESIZABLE | DOUBLEBUF)
+                self.screen = pygame.display.set_mode((self.canvas_w, self.canvas_h), RESIZABLE | DOUBLEBUF)
 
-        self.canvas = pygame.Surface((BASE_WIDTH, BASE_HEIGHT)).convert()
+        self.canvas = pygame.Surface((self.canvas_w, self.canvas_h)).convert()
         self.clock = pygame.time.Clock()
         self.audio = FingerboardAudioEngine()
 
@@ -208,51 +216,66 @@ class PlasticBoardGame:
         self._layout_ui()
         self.cam.snap_to_board(self.board)
 
+    def select_level(self, idx):
+        self.level_idx = idx % len(self.levels)
+        self.park = self.levels[self.level_idx]
+        self.board.reset(self.park)
+        pygame.display.set_caption(f"{GAME_TITLE} - {self.park.TITLE}")
+
     def _layout_ui(self):
-        cx = BASE_WIDTH // 2
+        cx = self.canvas_w // 2
+        cy = self.canvas_h // 2
+        top_menu = max(555, cy - 80)
+
+        self.level_tabs = [
+            (0, pygame.Rect(cx - 388, 294, 376, 62)),
+            (1, pygame.Rect(cx + 12, 294, 376, 62)),
+        ]
+
         self.menu_buttons = [
-            ("SNAKE", "SNAKE RUN (90s HEAT)", (32, 148, 212), pygame.Rect(cx - 260, 560, 520, 92)),
-            ("CHALLENGE", "LINE CHALLENGE (5 GOALS)", (214, 72, 62), pygame.Rect(cx - 260, 676, 520, 92)),
-            ("FREE", "FREE SKATE SESSION", (58, 168, 108), pygame.Rect(cx - 260, 792, 520, 92)),
-            ("HOWTO", "CONTROLS & TRICK GUIDE", (75, 88, 110), pygame.Rect(cx - 260, 908, 520, 78)),
-            ("CAM", "CAM: DIORAMA", (96, 84, 142), pygame.Rect(cx - 260, 1006, 250, 72)),
-            ("MUTE", "AUDIO: ON", (68, 76, 94), pygame.Rect(cx + 10, 1006, 250, 72)),
+            ("SNAKE", "SNAKE RUN (90s HEAT)", (32, 148, 212), pygame.Rect(cx - 260, top_menu, 520, 90)),
+            ("CHALLENGE", "LINE CHALLENGE (5 GOALS)", (214, 72, 62), pygame.Rect(cx - 260, top_menu + 112, 520, 90)),
+            ("FREE", "FREE SKATE SESSION", (58, 168, 108), pygame.Rect(cx - 260, top_menu + 224, 520, 90)),
+            ("HOWTO", "CONTROLS & TRICK GUIDE", (75, 88, 110), pygame.Rect(cx - 260, top_menu + 336, 520, 76)),
+            ("CAM", "CAM: DIORAMA", (96, 84, 142), pygame.Rect(cx - 260, top_menu + 432, 250, 72)),
+            ("MUTE", "AUDIO: ON", (68, 76, 94), pygame.Rect(cx + 10, top_menu + 432, 250, 72)),
         ]
 
         self.hud_buttons = [
-            ("CAM", pygame.Rect(BASE_WIDTH - 245, 22, 222, 52)),
-            ("PADS", pygame.Rect(BASE_WIDTH - 245, 84, 106, 48)),
-            ("MUTE", pygame.Rect(BASE_WIDTH - 129, 84, 106, 48)),
-            ("PAUSE", pygame.Rect(BASE_WIDTH - 245, 142, 222, 48)),
+            ("CAM", pygame.Rect(self.canvas_w - 245, 22, 222, 50)),
+            ("LEFTY", pygame.Rect(self.canvas_w - 245, 80, 106, 46)),
+            ("PADS", pygame.Rect(self.canvas_w - 129, 80, 106, 46)),
+            ("MUTE", pygame.Rect(self.canvas_w - 245, 134, 106, 46)),
+            ("PAUSE", pygame.Rect(self.canvas_w - 129, 134, 106, 46)),
         ]
 
-        # Ergonomic thumb pads in bottom corners
         self.touch_pads = [
-            ("MANUAL", "MANUAL", (226, 158, 52), pygame.Rect(28, BASE_HEIGHT - 134, 150, 104)),
-            ("SHUV", "SHUVIT", (142, 92, 214), pygame.Rect(190, BASE_HEIGHT - 124, 134, 94)),
-            ("FLIP", "KICKFLIP", (42, 162, 220), pygame.Rect(BASE_WIDTH - 344, BASE_HEIGHT - 124, 140, 94)),
-            ("POP", "OLLIE", (222, 68, 60), pygame.Rect(BASE_WIDTH - 192, BASE_HEIGHT - 144, 164, 116)),
+            ("MANUAL", "MANUAL", (226, 158, 52), pygame.Rect(28, self.canvas_h - 134, 150, 104)),
+            ("SHUV", "SHUVIT", (142, 92, 214), pygame.Rect(190, self.canvas_h - 124, 134, 94)),
+            ("FLIP", "KICKFLIP", (42, 162, 220), pygame.Rect(self.canvas_w - 344, self.canvas_h - 124, 140, 94)),
+            ("POP", "OLLIE", (222, 68, 60), pygame.Rect(self.canvas_w - 192, self.canvas_h - 144, 164, 116)),
         ]
 
         self.pause_buttons = [
-            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, 460, 440, 84)),
-            ("RESTART", "RESTART LEVEL", (38, 142, 208), pygame.Rect(cx - 220, 566, 440, 84)),
-            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, 672, 440, 84)),
-            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, 778, 440, 84)),
+            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 180, 440, 84)),
+            ("RESTART", "RESTART LEVEL", (38, 142, 208), pygame.Rect(cx - 220, cy - 74, 440, 84)),
+            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 32, 440, 84)),
+            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 138, 440, 84)),
         ]
 
         self.over_buttons = [
-            ("RETRY", "SKATE AGAIN", (42, 156, 214), pygame.Rect(cx - 220, 820, 440, 88)),
-            ("MENU", "MAIN MENU", (88, 96, 116), pygame.Rect(cx - 220, 932, 440, 84)),
+            ("RETRY", "SKATE AGAIN", (42, 156, 214), pygame.Rect(cx - 220, cy + 180, 440, 88)),
+            ("MENU", "MAIN MENU", (88, 96, 116), pygame.Rect(cx - 220, cy + 292, 440, 84)),
         ]
+        self.howto_back_rect = pygame.Rect(cx - 180, self.canvas_h - 165, 360, 82)
 
     def scale_pos(self, pos):
-        """Map screen window coordinates into logical 960x1280 canvas space."""
+        """Map screen window coordinates into logical canvas space."""
         if IS_ANDROID or IS_WEB:
             return pygame.math.Vector2(pos[0], pos[1])
         ww, wh = self.screen.get_size()
-        scale = min(ww / BASE_WIDTH, wh / BASE_HEIGHT)
-        sw, sh = int(BASE_WIDTH * scale), int(BASE_HEIGHT * scale)
+        scale = min(ww / self.canvas_w, wh / self.canvas_h)
+        sw, sh = int(self.canvas_w * scale), int(self.canvas_h * scale)
         ox, oy = (ww - sw) // 2, (wh - sh) // 2
         mx = (pos[0] - ox) / scale if scale > 0 else pos[0]
         my = (pos[1] - oy) / scale if scale > 0 else pos[1]
@@ -260,7 +283,7 @@ class PlasticBoardGame:
 
     def start_run(self, mode):
         self.game_mode = mode
-        self.board = Fingerboard()
+        self.board = Fingerboard(self.park)
         self.park.prop_spin_boost = 0.0
         self.park.plane_wobble = 0.0
         self.heat_time = 90.0
@@ -278,8 +301,9 @@ class PlasticBoardGame:
     def _finish_heat(self, won=False):
         self.board._bank_combo(self.audio)
         self._challenge_won = won
-        if self.board.total_score > self.high_scores.get(self.game_mode, 0):
-            self.high_scores[self.game_mode] = self.board.total_score
+        skey = self._score_key(self.game_mode)
+        if self.board.total_score > self.high_scores.get(skey, 0):
+            self.high_scores[skey] = self.board.total_score
             self._write_save()
         self.audio.update_loops(0.0, 0.0)
         self.app_state = "HEAT_OVER"
@@ -312,6 +336,11 @@ class PlasticBoardGame:
         self.mouse_pos = pygame.math.Vector2(mx, my)
 
         if self.app_state == "MENU":
+            for lidx, rect in self.level_tabs:
+                if rect.collidepoint(mx, my):
+                    self.audio.play_click()
+                    self.select_level(lidx)
+                    return
             for bid, _, _, rect in self.menu_buttons:
                 if rect.collidepoint(mx, my):
                     self.audio.play_click()
@@ -365,6 +394,8 @@ class PlasticBoardGame:
                 self.audio.play_click()
                 if bid == "CAM":
                     self.cam.cycle_mode()
+                elif bid == "LEFTY":
+                    self.board.toggle_lefty()
                 elif bid == "PADS":
                     self.show_touch_pads = not self.show_touch_pads
                 elif bid == "MUTE":
@@ -511,8 +542,12 @@ class PlasticBoardGame:
 
         if key == K_t:
             self.show_touch_pads = not self.show_touch_pads
+        elif key == K_f:
+            self.board.toggle_lefty()
+            self.audio.play_hover()
         elif key in (K_x, K_BACKSPACE):
-            self.board.x, self.board.y, self.board.z = -135.0, 285.0, 1.0
+            sx, sy, sz, syaw = self.park.SPAWN_POSE
+            self.board.x, self.board.y, self.board.z, self.board.yaw = sx, sy, sz, syaw
             self.board.vx = self.board.vy = self.board.vz = 0.0
             self.board.grinding = False
             self.board.airborne = False
@@ -632,7 +667,7 @@ class PlasticBoardGame:
         self.cam.update(dt, self.board)
 
     def _draw_menu(self):
-        # Live rotating 3D diorama showcase of 'Snaking Hangers' behind the menu!
+        # Live rotating 3D diorama showcase of the active selected level behind the menu!
         ang = self.t_sec * 0.24
         self.cam.pos = [math.sin(ang) * 460.0, 420.0 + math.cos(ang) * 180.0, 740.0]
         self.cam.target = [0.0, -35.0, 25.0]
@@ -641,24 +676,33 @@ class PlasticBoardGame:
         self.cam.rebuild_basis()
         self.renderer.render(self.canvas, self.park, self.board, self.cam, self.t_sec, show_gates=False)
 
-        dim = pygame.Surface((BASE_WIDTH, BASE_HEIGHT), pygame.SRCALPHA)
-        dim.fill((12, 16, 26, 155))
+        dim = pygame.Surface((self.canvas_w, self.canvas_h), pygame.SRCALPHA)
+        dim.fill((12, 16, 26, 150))
         self.canvas.blit(dim, (0, 0))
 
-        # Stylized Deck Banner Header
-        header_rect = pygame.Rect(68, 92, BASE_WIDTH - 136, 360)
+        cx = self.canvas_w // 2
+        header_rect = pygame.Rect(58, 78, self.canvas_w - 116, 386)
         draw_glass_rect(self.canvas, header_rect, (22, 28, 42, 215), border_radius=28, dark_mode=True)
 
-        draw_outlined_text(self.canvas, self.font_title, "PLASTIC BOARD", (255, 224, 96), (18, 22, 32), center=(BASE_WIDTH // 2, 172), offset=4)
-        draw_outlined_text(self.canvas, self.font_title, "GOT FINGERED", (78, 232, 255), (18, 22, 32), center=(BASE_WIDTH // 2, 246), offset=4)
+        draw_outlined_text(self.canvas, self.font_title, "PLASTIC BOARD", (255, 224, 96), (18, 22, 32), center=(cx, 154), offset=4)
+        draw_outlined_text(self.canvas, self.font_title, "GOT FINGERED", (78, 232, 255), (18, 22, 32), center=(cx, 228), offset=4)
 
-        lvl_badge = pygame.Rect(BASE_WIDTH // 2 - 225, 304, 450, 56)
-        draw_glass_rect(self.canvas, lvl_badge, (214, 62, 54, 225), border_radius=28)
-        draw_outlined_text(self.canvas, self.font_md, "LEVEL 1: SNAKING HANGERS", (255, 255, 255), (40, 12, 12), center=lvl_badge.center, offset=2)
+        for lidx, rect in self.level_tabs:
+            lvl = self.levels[lidx]
+            selected = lidx == self.level_idx
+            hov = rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
+            col = (214, 66, 56, 235) if (selected and lidx == 0) else ((208, 128, 42, 235) if selected else (54, 64, 86, 185))
+            draw_glass_rect(self.canvas, rect, col, border_radius=22, is_hovered=(selected or hov))
+            draw_outlined_text(self.canvas, self.font_xs, lvl.SHORT_NAME, (255, 255, 255), (20, 14, 14), center=rect.center, offset=2)
 
-        best_txt = f"Best Snake Run: {self.high_scores['SNAKE']}   |   Best Free: {self.high_scores['FREE']}"
-        b_surf = self.font_sm.render(best_txt, True, (215, 225, 240))
-        self.canvas.blit(b_surf, b_surf.get_rect(center=(BASE_WIDTH // 2, 404)))
+        sub_s = self.font_sm.render(f"Selected: {self.park.TITLE}", True, (255, 228, 120))
+        self.canvas.blit(sub_s, sub_s.get_rect(center=(cx, 386)))
+
+        sn_best = self.high_scores.get(self._score_key("SNAKE"), 0)
+        fr_best = self.high_scores.get(self._score_key("FREE"), 0)
+        best_txt = f"Best Snake Run: {sn_best}   |   Best Free: {fr_best}"
+        b_surf = self.font_xs.render(best_txt, True, (215, 225, 240))
+        self.canvas.blit(b_surf, b_surf.get_rect(center=(cx, 428)))
 
         for bid, label, col, rect in self.menu_buttons:
             hov = rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
@@ -672,17 +716,18 @@ class PlasticBoardGame:
             draw_outlined_text(self.canvas, f, txt, (255, 255, 255), (18, 22, 30), center=rect.center, offset=2)
 
         foot = self.font_xs.render("2-Finger Touchgrind OR 1-Finger Drag+Flick OR WASD + Space/Q/E/R", True, (205, 215, 230))
-        self.canvas.blit(foot, foot.get_rect(center=(BASE_WIDTH // 2, BASE_HEIGHT - 64)))
+        self.canvas.blit(foot, foot.get_rect(center=(cx, self.canvas_h - 56)))
 
     def _draw_howto(self):
         self.renderer.render(self.canvas, self.park, self.board, self.cam, self.t_sec)
-        dim = pygame.Surface((BASE_WIDTH, BASE_HEIGHT), pygame.SRCALPHA)
+        dim = pygame.Surface((self.canvas_w, self.canvas_h), pygame.SRCALPHA)
         dim.fill((10, 14, 22, 205))
         self.canvas.blit(dim, (0, 0))
 
-        panel = pygame.Rect(64, 100, BASE_WIDTH - 128, BASE_HEIGHT - 300)
+        cx = self.canvas_w // 2
+        panel = pygame.Rect(64, 100, self.canvas_w - 128, self.canvas_h - 300)
         draw_glass_rect(self.canvas, panel, (24, 30, 44, 235), border_radius=28, dark_mode=True)
-        draw_outlined_text(self.canvas, self.font_lg, "HOW TO FINGERBOARD", (255, 224, 96), (12, 16, 22), center=(BASE_WIDTH // 2, 168), offset=3)
+        draw_outlined_text(self.canvas, self.font_lg, "HOW TO FINGERBOARD", (255, 224, 96), (12, 16, 22), center=(cx, 168), offset=3)
 
         lines = [
             ("2-FINGER TOUCH (Touchgrind)", (78, 232, 255)),
@@ -693,18 +738,18 @@ class PlasticBoardGame:
             ("1-FINGER / MOUSE HYBRID", (255, 195, 105)),
             ("Drag anywhere to push & steer toward your finger", (235, 240, 248)),
             ("Swipe up fast to Ollie, left/right in air to Kickflip", (235, 240, 248)),
-            ("Or use the corner [OLLIE] [KICKFLIP] [SHUVIT] [MANUAL] pads", (235, 240, 248)),
+            ("Tap [LEFTY] (or F) for 1.5x Even Leftier stance bonus!", (255, 224, 110)),
             ("", (0, 0, 0)),
             ("KEYBOARD (Desktop)", (145, 255, 195)),
             ("WASD / Arrows: Carve & Push   |   Space: Charge & Ollie", (235, 240, 248)),
             ("Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   Shift: Manual", (235, 240, 248)),
-            ("C: Cycle Camera (Diorama / Chase / Corner)   X: Reset", (235, 240, 248)),
+            ("C: Cycle Camera   F: Lefty Stance   X: Reset", (235, 240, 248)),
         ]
         y = 248
         for txt, col in lines:
             if txt:
                 s = self.font_sm.render(txt, True, col)
-                self.canvas.blit(s, s.get_rect(center=(BASE_WIDTH // 2, y)))
+                self.canvas.blit(s, s.get_rect(center=(cx, y)))
             y += 48
 
         hov = self.howto_back_rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
@@ -712,10 +757,12 @@ class PlasticBoardGame:
         draw_outlined_text(self.canvas, self.font_md, "BACK TO PARK", (255, 255, 255), (24, 12, 12), center=self.howto_back_rect.center)
 
     def _draw_play_hud(self):
-        # Top-Left Score Card
-        card = pygame.Rect(22, 22, 370, 140)
+        cx = self.canvas_w // 2
+        card = pygame.Rect(22, 22, 392, 146)
         draw_glass_rect(self.canvas, card, (18, 24, 36, 200), border_radius=20, dark_mode=True)
         draw_outlined_text(self.canvas, self.font_lg, f"{self.board.total_score:,}", (255, 232, 108), (12, 16, 24), topleft=(42, 34), offset=2)
+        if self.board.lefty_stance:
+            draw_outlined_text(self.canvas, self.font_xs, "LEFTY 1.5x", (255, 198, 68), (12, 16, 24), midright=(396, 52), offset=1)
 
         if self.game_mode == "SNAKE":
             tcol = (255, 92, 92) if self.heat_time < 15.0 else (78, 232, 255)
@@ -724,21 +771,21 @@ class PlasticBoardGame:
             gname = self.park.snake_gates[self.active_gate_idx]["name"]
             self.canvas.blit(self.font_xs.render(f"Next: {gname}", True, (220, 230, 242)), (42, 126))
         elif self.game_mode == "CHALLENGE":
+            specs = self.park.OBJECTIVES_SPEC
             done_n = sum(1 for v in self.board.objectives.values() if v)
-            self.canvas.blit(self.font_sm.render(f"LINE GOALS: {done_n} / {len(OBJECTIVE_LABELS)}", True, (130, 255, 175)), (42, 94))
-            # Compact goal checklist underneath score card
-            chk_card = pygame.Rect(22, 172, 370, 176)
+            self.canvas.blit(self.font_sm.render(f"LINE GOALS: {done_n} / {len(specs)}", True, (130, 255, 175)), (42, 94))
+            chk_card = pygame.Rect(22, 176, 405, 176)
             draw_glass_rect(self.canvas, chk_card, (18, 24, 36, 175), border_radius=16, dark_mode=True)
-            yy = 186
-            for key, label in OBJECTIVE_LABELS:
-                ok = self.board.objectives[key]
+            yy = 190
+            for key, label in specs:
+                ok = self.board.objectives.get(key, False)
                 mark = "[OK]" if ok else "[  ]"
                 col = (120, 255, 165) if ok else (210, 218, 232)
                 self.canvas.blit(self.font_xs.render(f"{mark} {label}", True, col), (36, yy))
                 yy += 31
         else:
             self.canvas.blit(self.font_sm.render(f"FREE SKATE  |  BEST: {self.board.best_combo}", True, (145, 255, 195)), (42, 94))
-            self.canvas.blit(self.font_xs.render("Snaking Hangers • Toy Hangar Tray", True, (205, 214, 228)), (42, 126))
+            self.canvas.blit(self.font_xs.render(self.park.TITLE, True, (205, 214, 228)), (42, 126))
 
         # Top-Right HUD Buttons
         for bid, rect in self.hud_buttons:
@@ -748,6 +795,9 @@ class PlasticBoardGame:
             if bid == "CAM":
                 label = f"CAM: {self.cam.mode}"
                 col = (78, 68, 132, 210)
+            elif bid == "LEFTY":
+                label = "LEFTY:ON" if self.board.lefty_stance else "LEFTY"
+                col = (214, 146, 42, 225) if self.board.lefty_stance else (64, 74, 94, 195)
             elif bid == "PADS":
                 label = "PADS:ON" if self.show_touch_pads else "PADS:OFF"
                 col = (42, 126, 168, 210) if self.show_touch_pads else (64, 70, 82, 190)
@@ -758,22 +808,23 @@ class PlasticBoardGame:
             draw_outlined_text(self.canvas, self.font_xs, label, (255, 255, 255), (16, 20, 28), center=rect.center, offset=1)
 
         # Live Combo / Trick Banner (auto-fits width cleanly!)
+        banner_y = 224 if self.game_mode != "CHALLENGE" else 376
         if self.board.combo_score > 0:
             chain_txt = " + ".join(self.board.combo_tricks[-2:])
             if len(self.board.combo_tricks) > 2:
                 chain_txt = f"... + {chain_txt}"
             c_txt = f"{chain_txt}   |   {self.board.combo_score} x {self.board.combo_mult}"
-            banner_font = self.font_md if self.font_md.size(c_txt)[0] <= BASE_WIDTH - 48 else self.font_sm
-            draw_outlined_text(self.canvas, banner_font, c_txt, (255, 232, 110), (14, 18, 26), center=(BASE_WIDTH // 2, 224), offset=2)
+            banner_font = self.font_md if self.font_md.size(c_txt)[0] <= self.canvas_w - 48 else self.font_sm
+            draw_outlined_text(self.canvas, banner_font, c_txt, (255, 232, 110), (14, 18, 26), center=(cx, banner_y), offset=2)
         elif self.board.banner_timer > 0.0:
             b_txt = self.board.banner_text
-            banner_font = self.font_md if self.font_md.size(b_txt)[0] <= BASE_WIDTH - 48 else self.font_sm
-            draw_outlined_text(self.canvas, banner_font, b_txt, self.board.banner_color, (14, 18, 26), center=(BASE_WIDTH // 2, 224), offset=2)
+            banner_font = self.font_md if self.font_md.size(b_txt)[0] <= self.canvas_w - 48 else self.font_sm
+            draw_outlined_text(self.canvas, banner_font, b_txt, self.board.banner_color, (14, 18, 26), center=(cx, banner_y), offset=2)
 
         # Ollie Pop Charge Bar when holding Space
         if self.board.charging_pop:
             pct = clamp((self.board.pop_charge - 0.65) / 0.65, 0.0, 1.0)
-            bx, by, bw, bh = BASE_WIDTH // 2 - 90, BASE_HEIGHT - 175, 180, 16
+            bx, by, bw, bh = cx - 90, self.canvas_h - 175, 180, 16
             pygame.draw.rect(self.canvas, (20, 24, 34), (bx, by, bw, bh), border_radius=8)
             pygame.draw.rect(self.canvas, (255, 215, 78), (bx + 2, by + 2, int((bw - 4) * pct), bh - 4), border_radius=6)
 
@@ -785,18 +836,19 @@ class PlasticBoardGame:
                 draw_outlined_text(self.canvas, self.font_sm, label, (255, 255, 255), (16, 18, 24), center=rect.center, offset=2)
 
     def _draw_overlay_modal(self, title, title_col, stats_lines, buttons):
-        dim = pygame.Surface((BASE_WIDTH, BASE_HEIGHT), pygame.SRCALPHA)
+        dim = pygame.Surface((self.canvas_w, self.canvas_h), pygame.SRCALPHA)
         dim.fill((8, 12, 20, 175))
         self.canvas.blit(dim, (0, 0))
 
-        box = pygame.Rect(110, 240, BASE_WIDTH - 220, 820)
+        cx, cy = self.canvas_w // 2, self.canvas_h // 2
+        box = pygame.Rect(100, cy - 400, self.canvas_w - 200, 820)
         draw_glass_rect(self.canvas, box, (24, 30, 46, 232), border_radius=28, dark_mode=True)
-        draw_outlined_text(self.canvas, self.font_title, title, title_col, (12, 16, 24), center=(BASE_WIDTH // 2, 330), offset=3)
+        draw_outlined_text(self.canvas, self.font_title, title, title_col, (12, 16, 24), center=(cx, cy - 310), offset=3)
 
-        yy = 408
+        yy = cy - 232
         for txt, col in stats_lines:
             s = self.font_md.render(txt, True, col)
-            self.canvas.blit(s, s.get_rect(center=(BASE_WIDTH // 2, yy)))
+            self.canvas.blit(s, s.get_rect(center=(cx, yy)))
             yy += 52
 
         for bid, label, col, rect in buttons:
@@ -825,18 +877,22 @@ class PlasticBoardGame:
             self._draw_play_hud()
             if self.app_state == "PAUSED":
                 stats = [
+                    (self.park.TITLE, (140, 215, 255)),
                     (f"Score: {self.board.total_score:,}   |   Best Combo: {self.board.best_combo:,}", (225, 232, 244)),
                 ]
                 self._draw_overlay_modal("PAUSED", (255, 224, 96), stats, self.pause_buttons)
             elif self.app_state == "HEAT_OVER":
                 done_n = sum(1 for v in self.board.objectives.values() if v)
+                total_goals = len(self.park.OBJECTIVES_SPEC)
                 title = "LINE CLEARED!" if self._challenge_won else "HEAT COMPLETE!"
                 tcol = (115, 255, 175) if self._challenge_won else (78, 232, 255)
+                best = self.high_scores.get(self._score_key(self.game_mode), 0)
                 stats = [
+                    (self.park.TITLE, (140, 215, 255)),
                     (f"Final Score: {self.board.total_score:,}", (255, 232, 108)),
                     (f"Best Combo: {self.board.best_combo:,}", (225, 234, 246)),
-                    (f"Snake Gates: {self.gates_cleared}   |   Goals: {done_n}/{len(OBJECTIVE_LABELS)}", (185, 215, 240)),
-                    (f"Record ({self.game_mode}): {self.high_scores[self.game_mode]:,}", (145, 255, 195)),
+                    (f"Snake Gates: {self.gates_cleared}   |   Goals: {done_n}/{total_goals}", (185, 215, 240)),
+                    (f"Record ({self.game_mode}): {best:,}", (145, 255, 195)),
                 ]
                 self._draw_overlay_modal(title, tcol, stats, self.over_buttons)
 
@@ -845,11 +901,11 @@ class PlasticBoardGame:
             self.screen.blit(self.canvas, (0, 0))
         else:
             ww, wh = self.screen.get_size()
-            scale = min(ww / BASE_WIDTH, wh / BASE_HEIGHT)
-            sw, sh = int(BASE_WIDTH * scale), int(BASE_HEIGHT * scale)
+            scale = min(ww / self.canvas_w, wh / self.canvas_h)
+            sw, sh = int(self.canvas_w * scale), int(self.canvas_h * scale)
             ox, oy = (ww - sw) // 2, (wh - sh) // 2
             self.screen.fill((16, 18, 24))
-            if sw == BASE_WIDTH and sh == BASE_HEIGHT:
+            if sw == self.canvas_w and sh == self.canvas_h:
                 self.screen.blit(self.canvas, (ox, oy))
             elif sw > 0 and sh > 0:
                 self.screen.blit(pygame.transform.smoothscale(self.canvas, (sw, sh)), (ox, oy))
