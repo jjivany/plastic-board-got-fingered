@@ -19,6 +19,29 @@ PHYSICS_FPS = 60
 VIBRATE_ENABLED = True
 _vibrator_impl = None
 _vibrator_init = False
+_TARGET_ALPHA_MASKS = None
+
+
+def set_target_alpha_masks(masks):
+    """Configure optional target surface RGBA masks (e.g. ABGR for Android SDL2 textures)."""
+    global _TARGET_ALPHA_MASKS
+    _TARGET_ALPHA_MASKS = tuple(masks) if masks else None
+
+
+def match_alpha_surface(surf):
+    """Convert a cached alpha surface once to match the active canvas pixel layout."""
+    if _TARGET_ALPHA_MASKS:
+        if surf.get_masks() == _TARGET_ALPHA_MASKS and (surf.get_flags() & pygame.SRCALPHA):
+            return surf
+        dst = pygame.Surface(surf.get_size(), pygame.SRCALPHA, 32, masks=_TARGET_ALPHA_MASKS)
+        dst.blit(surf, (0, 0))
+        return dst
+    try:
+        if pygame.display.get_surface() is not None:
+            return surf.convert_alpha()
+    except Exception:
+        pass
+    return surf
 
 
 def lerp_color(c1, c2, t):
@@ -86,6 +109,7 @@ class CachedFont:
                 surf = self.font.render(text, antialias, color, background)
             else:
                 surf = self.font.render(text, antialias, color)
+            surf = match_alpha_surface(surf)
             self.cache[key] = surf
         return surf
 
@@ -140,7 +164,8 @@ class UICache:
             border_alpha = 55 if dark_mode else 135
             pygame.draw.rect(content, (255, 255, 255, border_alpha), (0, 0, tw, th), 4, border_radius=tr)
 
-        btn_surf = pygame.transform.smoothscale(content, (w, h))
+        btn_surf = match_alpha_surface(pygame.transform.smoothscale(content, (w, h)))
+        shadow = match_alpha_surface(shadow)
         cls.glass_surfs[key] = (shadow, btn_surf)
         return cls.glass_surfs[key]
 

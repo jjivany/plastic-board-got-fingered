@@ -116,7 +116,7 @@ jobs:
             echo "BUTLER_API_KEY secret is not set. Skipping itch.io deployment."
             exit 0
           fi
-          VERSION="0.3.2-beta3-se"
+          VERSION="0.3.3-beta3-se"
           if [ -f "artifacts/pbgf-windows/plasticboard.exe" ]; then
             ./butler push artifacts/pbgf-windows "$ITCH_TARGET:windows" --userversion "$VERSION"
           fi

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plastic-board-got-fingered"
+version = "0.3.3"
+description = "Beta 3 SE: A 3D touch-sports fingerboarding game built around DIY household skateparks. Always GPLv3 — free as in freedom and free as in beer."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["pygame", "fingerboarding", "touchgrind", "skateboarding", "game", "3d"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment :: Arcade",
+]
+dependencies = [
+    "pygame-ce>=2.4.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/jjivany/plastic-board-got-fingered"
+Repository = "https://github.com/jjivany/plastic-board-got-fingered"
+Releases = "https://github.com/jjivany/plastic-board-got-fingered/releases"
+PlayOnline = "https://jjivany.github.io/plastic-board-got-fingered/"
+
+[project.scripts]
+plasticboard = "plastic_board_got_fingered:cli_main"
+plastic-board-got-fingered = "plastic_board_got_fingered:cli_main"
+
+[tool.setuptools.package-dir]
+plastic_board_got_fingered = "."
+
+[tool.setuptools]
+packages = ["plastic_board_got_fingered"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+plastic_board_got_fingered = ["assets/*.ogg", "icon.png", "LICENSE"]
+
+[tool.setuptools.exclude-package-data]
+plastic_board_got_fingered = ["*.apk", "*.ipa", "bin/*", "build/*", "dist/*", ".git/*", ".github/*", ".buildozer/*"]

@@ -2,9 +2,13 @@
 
 A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding game built around tongue-in-cheek DIY household skateparks.
 
-- **Beta 3 SE APK (`v0.3.2-beta3-se` — Levels 1, 2 & 3 + Leftier's Bar Surprises & Hacks)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
+**Always Free & Open Source (GPLv3):** *Plastic Board Got Fingered* is and will **always be licensed under the GNU General Public License v3.0 (GPLv3+)** — **free as in freedom and free as in beer**. Read [LICENSE](LICENSE) for full terms.
+
+- **Install via pip (Beta 3 SE)**: `pip install plastic-board-got-fingered` (then run `plasticboard`)
+- **Beta 3 SE APK (`v0.3.3-beta3-se` — Android 15/16 16 KB Page-Size Aligned + GPU 60 FPS + Levels 1, 2 & 3 + Leftier's Bar Surprises & Hacks)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
 - **Play Online (GitHub Pages)**: https://jjivany.github.io/plastic-board-got-fingered/
 - **itch.io Page**: https://jayjayivanygmailcom.itch.io/plastic-board-got-fingered
+- **PyPI Package**: https://pypi.org/project/plastic-board-got-fingered/
 - **Source Repository**: https://github.com/jjivany/plastic-board-got-fingered
 
 ## Levels
@@ -32,7 +36,13 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding 
 - **Wrong-Way Thrust**: Carve against or grind along the upward-moving amber **UP Escalator** lane for reverse conveyor risk.
 - **Deep End Drop**: Bomb Flight 2 off the chrome comb-plate kicker into the Food Court marble atrium, turquoise fountain planter rim, and **Atrium Express Lift** loop pad.
 
-## Run on Desktop
+## Install & Run via pip
+```bash
+pip install plastic-board-got-fingered
+plasticboard
+```
+
+Or run directly from a cloned checkout:
 ```bash
 /home/jason/wincurl/.venv/bin/python main.py
 ```
@@ -47,3 +57,6 @@ buildozer android debug
 - **2-Finger Touch (Touchgrind)**: Drag two fingers to push/carve, twist to steer/shuvit, flick up fast to Ollie, flick sideways in air to Kickflip/Heelflip.
 - **1-Finger / Mouse Hybrid**: Drag anywhere to steer/push relative to camera, swipe up to Ollie, swipe sideways in air to Flip, or tap corner `[OLLIE]`, `[KICKFLIP]`, `[SHUVIT]`, `[MANUAL]` pads and `[LEFTY]` HUD toggle.
 - **Keyboard**: `WASD`/Arrows carve & push, `Space` charge & Ollie, `Q`/`J` Kickflip, `E`/`L` Heelflip, `R`/`K` Pop Shuvit, `Shift`/`M` Manual, `F` Lefty Stance (`1.5x`), `C` switch Camera (`DIORAMA` / `CHASE` / `CORNER`), `T` toggle touch pads, `X` quick reset.
+
+## License
+GNU General Public License v3.0 or later ([GPL-3.0-or-later](LICENSE)). **Free as in freedom and free as in beer — always.**

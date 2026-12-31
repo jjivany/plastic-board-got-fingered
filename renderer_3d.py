@@ -9,8 +9,15 @@ Supports smooth transitions between:
 import math
 import pygame
 
+try:
+    import pygame.gfxdraw as _gfxdraw
+except Exception:
+    _gfxdraw = None
+
 from park_snaking_hangers import rot_z
-from ui_helpers import BASE_HEIGHT, BASE_WIDTH, CachedFont, lerp_color
+from ui_helpers import BASE_HEIGHT, BASE_WIDTH, IS_ANDROID, CachedFont, lerp_color, match_alpha_surface
+
+_USE_GFXDRAW = bool(IS_ANDROID and _gfxdraw is not None)
 
 
 def _vec_sub(a, b):
@@ -57,6 +64,91 @@ def _clip_poly_near(pts_cam, near_z=18.0):
             t = (near_z - cur[2]) / (nxt[2] - cur[2])
             out.append((cur[0] + (nxt[0] - cur[0]) * t, cur[1] + (nxt[1] - cur[1]) * t, near_z))
     return out
+
+
+def _clip_poly_2d(pts, sw, sh):
+    """Clip a 2D polygon against screen bounds [-2, sw+2] x [-2, sh+2] (Sutherland-Hodgman)."""
+    if len(pts) < 3:
+        return None
+    lo_x, hi_x = -2.0, sw + 2.0
+    lo_y, hi_y = -2.0, sh + 2.0
+    min_x = max_x = pts[0][0]
+    min_y = max_y = pts[0][1]
+    for x, y in pts[1:]:
+        if x < min_x:
+            min_x = x
+        elif x > max_x:
+            max_x = x
+        if y < min_y:
+            min_y = y
+        elif y > max_y:
+            max_y = y
+    if max_x < lo_x or min_x > hi_x or max_y < lo_y or min_y > hi_y:
+        return None
+    if min_x >= lo_x and max_x <= hi_x and min_y >= lo_y and max_y <= hi_y:
+        return pts
+
+    edges = []
+    if min_x < lo_x:
+        edges.append((0, 1.0, lo_x))
+    if max_x > hi_x:
+        edges.append((0, -1.0, hi_x))
+    if min_y < lo_y:
+        edges.append((1, 1.0, lo_y))
+    if max_y > hi_y:
+        edges.append((1, -1.0, hi_y))
+
+    res = pts
+    for axis, sign, bound in edges:
+        sb = bound * sign
+        out = []
+        ax, ay = res[-1]
+        a_in = (ax if axis == 0 else ay) * sign >= sb
+        for bx, by in res:
+            b_in = (bx if axis == 0 else by) * sign >= sb
+            if b_in != a_in:
+                if axis == 0:
+                    t = (bound - ax) / (bx - ax)
+                    out.append((bound, ay + (by - ay) * t))
+                else:
+                    t = (bound - ay) / (by - ay)
+                    out.append((ax + (bx - ax) * t, bound))
+            if b_in:
+                out.append((bx, by))
+            ax, ay, a_in = bx, by, b_in
+        if len(out) < 3:
+            return None
+        res = out
+    return res
+
+
+def _clip_line_2d(x1, y1, x2, y2, sw, sh):
+    """Clip a 2D segment against screen bounds [-2, sw+2] x [-2, sh+2] (Liang-Barsky)."""
+    lo_x, hi_x = -2.0, sw + 2.0
+    lo_y, hi_y = -2.0, sh + 2.0
+    if (x1 >= lo_x and x1 <= hi_x and y1 >= lo_y and y1 <= hi_y
+            and x2 >= lo_x and x2 <= hi_x and y2 >= lo_y and y2 <= hi_y):
+        return x1, y1, x2, y2
+    dx = x2 - x1
+    dy = y2 - y1
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x1 - lo_x), (dx, hi_x - x1), (-dy, y1 - lo_y), (dy, hi_y - y1)):
+        if p == 0.0:
+            if q < 0.0:
+                return None
+        else:
+            r = q / p
+            if p < 0.0:
+                if r > t1:
+                    return None
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return None
+                if r < t1:
+                    t1 = r
+    return x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy
 
 
 class Camera3D:
@@ -201,14 +293,20 @@ class ParkRenderer3D:
 
     def __init__(self):
         self.label_font_cache = {}
+        self.rotated_label_cache = {}
         self.shadow_surf = None
         self.bg_cache = {}
+        self.park_cache = {}
 
-    def _get_bg(self, w, h, colors):
-        key = (w, h, colors)
+    def _get_bg(self, w, h, colors, surface):
+        masks = surface.get_masks() if surface.get_bitsize() == 32 else None
+        key = (w, h, colors, masks)
         surf = self.bg_cache.get(key)
         if surf is None:
-            surf = pygame.Surface((w, h))
+            if masks and masks != (0, 0, 0, 0):
+                surf = pygame.Surface((w, h), 0, 32, masks=masks)
+            else:
+                surf = pygame.Surface((w, h)).convert()
             c_top, c_bot = colors
             for y in range(0, h, 8):
                 t = y / float(max(1, h))
@@ -216,17 +314,75 @@ class ParkRenderer3D:
             self.bg_cache[key] = surf
         return surf
 
-    def _ensure_shadow_surf(self, w, h):
-        if self.shadow_surf is None or self.shadow_surf.get_size() != (w, h):
-            self.shadow_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    def _ensure_shadow_surf(self, w, h, surface):
+        masks = surface.get_masks() if surface.get_bitsize() == 32 else None
+        if self.shadow_surf is None or self.shadow_surf.get_size() != (w, h) or getattr(self, "_sh_masks", None) != masks:
+            if masks and len(masks) == 4 and masks[3] != 0:
+                self.shadow_surf = pygame.Surface((w, h), pygame.SRCALPHA, 32, masks=masks)
+            else:
+                s = pygame.Surface((w, h), pygame.SRCALPHA)
+                try:
+                    s = s.convert_alpha()
+                except Exception:
+                    pass
+                self.shadow_surf = s
+            self._sh_masks = masks
         return self.shadow_surf
 
     def _get_label_font(self, size):
-        f = self.label_font_cache.get(size)
+        qsize = max(12, (int(size) // 2) * 2)
+        f = self.label_font_cache.get(qsize)
         if f is None:
-            f = CachedFont(pygame.font.Font(None, size))
-            self.label_font_cache[size] = f
-        return f
+            f = CachedFont(pygame.font.Font(None, qsize))
+            self.label_font_cache[qsize] = f
+        return f, qsize
+
+    def _get_static_cache(self, park):
+        key = (id(park), len(park.static_3d_faces))
+        cached = self.park_cache.get(key)
+        if cached is not None:
+            return cached
+
+        ground_items = list(park.static_ground_polys)
+        static_base = []
+        static_fg = []
+        for pts, col, do_shade in park.static_3d_faces:
+            shaded = self._shade_color(pts, col, do_shade)
+            if max(p[2] for p in pts) <= 0.5:
+                static_base.append((pts, shaded))
+            else:
+                static_fg.append((pts, shaded))
+
+        floor_lines = []
+        mid_lines = []
+        decal_lines = []
+        raised_lines = []
+        for p1, p2, col, width in park.static_lines:
+            z1, z2 = p1[2], p2[2]
+            if z1 < -40.0 and z2 < -40.0:
+                floor_lines.append((p1, p2, col, width))
+            elif -40.0 <= z1 < -5.0 and -40.0 <= z2 < -5.0:
+                mid_lines.append((p1, p2, col, width))
+            elif -5.0 <= z1 <= 2.0 and -5.0 <= z2 <= 2.0:
+                decal_lines.append((p1, p2, col, width))
+            if z1 > 2.0 or z2 > 2.0:
+                raised_lines.append((p1, p2, col, width))
+
+        cached = {
+            "ground": ground_items,
+            "base": static_base,
+            "fg": static_fg,
+            "floor_lines": floor_lines,
+            "mid_lines": mid_lines,
+            "decal_lines": decal_lines,
+            "raised_lines": raised_lines,
+            "decals": list(park.static_decals),
+            "lid_decals": list(park.lid_decals),
+            "glass": list(getattr(park, "static_glass_faces", ())),
+        }
+        self.park_cache.clear()
+        self.park_cache[key] = cached
+        return cached
 
     def _shade_color(self, pts, base_col, do_shade):
         if not do_shade or len(pts) < 3:
@@ -360,48 +516,137 @@ class ParkRenderer3D:
     def render(self, surface, park, board, cam, t_sec, active_gate_idx=0, show_gates=False, finger_points=None):
         """Render the complete 3D park, board, gates, shadows, and touch points."""
         sw, sh = surface.get_size()
-        cam.cx_mid = sw * 0.5
-        cam.cy_mid = sh * 0.5
+        eff_scale = sw / float(BASE_WIDTH)
+        cxm = sw * 0.5
+        cym = sh * 0.5
+        fov = cam.fov * eff_scale
+        cam.cx_mid = cxm
+        cam.cy_mid = cym
+
+        rx, ry, rz = cam.right
+        ux, uy, uz = cam.up
+        fx, fy, fz = cam.forward
+        px, py, pz = cam.pos
+
         colors = getattr(park, "BACKDROP_COLORS", ((176, 166, 150), (118, 82, 48)))
-        surface.blit(self._get_bg(sw, sh, colors), (0, 0))
+        surface.blit(self._get_bg(sw, sh, colors, surface), (0, 0))
+
+        scache = self._get_static_cache(park)
+        draw_poly = pygame.draw.polygon
+        if _USE_GFXDRAW:
+            gfxd_fill = _gfxdraw.filled_polygon
+
+            def fill_poly(surf, col, pts):
+                gfxd_fill(surf, [(int(x + 0.5), int(y + 0.5)) for x, y in pts], col)
+        else:
+            fill_poly = draw_poly
+        draw_line = pygame.draw.line
+
+        def project_poly(pts):
+            c_pts = []
+            min_cz = 1e9
+            max_cz = -1e9
+            z_sum = 0.0
+            for vx, vy, vz in pts:
+                dx = vx - px
+                dy = vy - py
+                dz = vz - pz
+                cx = dx * rx + dy * ry + dz * rz
+                cy = dx * ux + dy * uy + dz * uz
+                cz = dx * fx + dy * fy + dz * fz
+                c_pts.append((cx, cy, cz))
+                if cz < min_cz:
+                    min_cz = cz
+                if cz > max_cz:
+                    max_cz = cz
+                z_sum += cz
+            if max_cz < 18.0:
+                return None, 0.0
+            if min_cz >= 18.0:
+                scr = [(cxm + cx * (fov / cz), cym - cy * (fov / cz)) for cx, cy, cz in c_pts]
+                clipped_2d = _clip_poly_2d(scr, sw, sh)
+                if clipped_2d is None:
+                    return None, 0.0
+                return clipped_2d, z_sum / len(c_pts)
+            clipped = _clip_poly_near(c_pts, 18.0)
+            if len(clipped) < 3:
+                return None, 0.0
+            scr = [(cxm + cx * (fov / cz), cym - cy * (fov / cz)) for cx, cy, cz in clipped]
+            clipped_2d = _clip_poly_2d(scr, sw, sh)
+            if clipped_2d is None:
+                return None, 0.0
+            avg_z = sum(c[2] for c in clipped) / len(clipped)
+            return clipped_2d, avg_z
+
+        def draw_line_fast(p1, p2, col, width):
+            dx1, dy1, dz1 = p1[0] - px, p1[1] - py, p1[2] - pz
+            dx2, dy2, dz2 = p2[0] - px, p2[1] - py, p2[2] - pz
+            c1z = dx1 * fx + dy1 * fy + dz1 * fz
+            c2z = dx2 * fx + dy2 * fy + dz2 * fz
+            if c1z < 18.0 and c2z < 18.0:
+                return
+            c1x = dx1 * rx + dy1 * ry + dz1 * rz
+            c1y = dx1 * ux + dy1 * uy + dz1 * uz
+            c2x = dx2 * rx + dy2 * ry + dz2 * rz
+            c2y = dx2 * ux + dy2 * uy + dz2 * uz
+            if c1z < 18.0:
+                t = (18.0 - c1z) / (c2z - c1z)
+                c1x += (c2x - c1x) * t
+                c1y += (c2y - c1y) * t
+                c1z = 18.0
+            elif c2z < 18.0:
+                t = (18.0 - c2z) / (c1z - c2z)
+                c2x += (c1x - c2x) * t
+                c2y += (c1y - c2y) * t
+                c2z = 18.0
+            inv1 = fov / c1z
+            inv2 = fov / c2z
+            seg = _clip_line_2d(cxm + c1x * inv1, cym - c1y * inv1, cxm + c2x * inv2, cym - c2y * inv2, sw, sh)
+            if seg is None:
+                return
+            draw_line(
+                surface,
+                col,
+                (seg[0], seg[1]),
+                (seg[2], seg[3]),
+                max(1, int(width * eff_scale)),
+            )
 
         # 1. Hardwood floor planks + plank seam lines (strictly below ottoman!)
-        for pts, col in park.static_ground_polys:
-            self._draw_poly_3d(surface, cam, pts, col)
-        for p1, p2, col, width in park.static_lines:
-            if p1[2] < -40.0 and p2[2] < -40.0:
-                self._draw_line_3d(surface, cam, p1, p2, col, width)
+        for pts, col in scache["ground"]:
+            scr, _ = project_poly(pts)
+            if scr is not None:
+                fill_poly(surface, col, scr)
+        for p1, p2, col, width in scache["floor_lines"]:
+            draw_line_fast(p1, p2, col, width)
 
-        # 2. Separate base (ottoman / tray base Z <= 0.5) from raised obstacles (Z > 0.5)
+        # 2. Static base (ottoman / tray base Z <= 0.5) & foreground faces (already pre-shaded!)
         base_items = []
         fg_items = []
-        for pts, col, do_shade in park.static_3d_faces:
-            cam_pts = [cam.world_to_cam(p) for p in pts]
-            clipped = _clip_poly_near(cam_pts, 18.0)
-            if len(clipped) < 3:
-                continue
-            avg_z = sum(c[2] for c in clipped) / len(clipped)
-            shaded = self._shade_color(pts, col, do_shade)
-            if max(p[2] for p in pts) <= 0.5:
-                base_items.append((avg_z, clipped, shaded))
-            else:
-                fg_items.append((avg_z, clipped, shaded, None))
+        for pts, shaded in scache["base"]:
+            scr, avg_z = project_poly(pts)
+            if scr is not None:
+                base_items.append((avg_z, scr, shaded))
+        for pts, shaded in scache["fg"]:
+            scr, avg_z = project_poly(pts)
+            if scr is not None:
+                fg_items.append((avg_z, scr, shaded, None))
 
         base_items.sort(key=lambda item: item[0], reverse=True)
-        for _, clipped, col in base_items:
-            pygame.draw.polygon(surface, col, [cam.project_cam(c) for c in clipped])
+        for _, scr, col in base_items:
+            fill_poly(surface, col, scr)
 
         # Ottoman white double-stitching lines (drawn above ottoman, strictly below tray!)
-        for p1, p2, col, width in park.static_lines:
-            if -40.0 <= p1[2] < -5.0 and -40.0 <= p2[2] < -5.0:
-                self._draw_line_3d(surface, cam, p1, p2, col, width)
+        for p1, p2, col, width in scache["mid_lines"]:
+            draw_line_fast(p1, p2, col, width)
 
         # 3. Floor decals & tray ink art (blue border, tape strips, Bird-Beak sheet)
-        for pts, col in park.static_decals:
-            self._draw_poly_3d(surface, cam, pts, col)
-        for p1, p2, col, width in park.static_lines:
-            if -5.0 <= p1[2] <= 2.0 and -5.0 <= p2[2] <= 2.0:
-                self._draw_line_3d(surface, cam, p1, p2, col, width)
+        for pts, col in scache["decals"]:
+            scr, _ = project_poly(pts)
+            if scr is not None:
+                fill_poly(surface, col, scr)
+        for p1, p2, col, width in scache["decal_lines"]:
+            draw_line_fast(p1, p2, col, width)
 
         # 4. Dynamic Board Contact Shadow on surface beneath board
         gz, _, _, _, _ = park.surface_info(board.x, board.y, board.z)
@@ -411,62 +656,66 @@ class ParkRenderer3D:
         cy_b, sy_b = math.cos(board.yaw + board.visual_yaw_off), math.sin(board.yaw + board.visual_yaw_off)
         shadow_in_sort = bool(getattr(park, "SHADOW_IN_SORT", False))
         if shadow_in_sort:
-            sh_world = []
+            sh_pts_w = []
             for lu, lv in ((-44.0, -14.0), (44.0, -14.0), (44.0, 14.0), (-44.0, 14.0)):
                 wx = board.x + (lu * cy_b - lv * sy_b) * sh_scale
                 wy = board.y + (lu * sy_b + lv * cy_b) * sh_scale
-                sh_world.append(cam.world_to_cam((wx, wy, gz + 2.8)))
-            sh_clip = _clip_poly_near(sh_world, 18.0)
-            if len(sh_clip) >= 3:
-                avg_z = sum(c[2] for c in sh_clip) / len(sh_clip) - 3.5
-                fg_items.append((avg_z, sh_clip, (10, 12, 16, sh_alpha), None))
+                sh_pts_w.append((wx, wy, gz + 2.8))
+            scr, avg_z = project_poly(sh_pts_w)
+            if scr is not None:
+                fg_items.append((avg_z - 3.5, scr, (10, 12, 16, sh_alpha), None))
         else:
             sh_pts = []
             for lu, lv in ((-44.0, -14.0), (44.0, -14.0), (44.0, 14.0), (-44.0, 14.0)):
                 wx = board.x + (lu * cy_b - lv * sy_b) * sh_scale
                 wy = board.y + (lu * sy_b + lv * cy_b) * sh_scale
-                c = cam.world_to_cam((wx, wy, gz + 1.4))
-                if c[2] >= 18.0:
-                    sh_pts.append(cam.project_cam(c))
-            if len(sh_pts) >= 3:
-                sh_surf = self._ensure_shadow_surf(sw, sh)
-                sh_surf.fill((0, 0, 0, 0))
-                pygame.draw.polygon(sh_surf, (10, 12, 16, sh_alpha), sh_pts)
-                surface.blit(sh_surf, (0, 0))
+                dx, dy, dz = wx - px, wy - py, gz + 1.4 - pz
+                cz = dx * fx + dy * fy + dz * fz
+                if cz >= 18.0:
+                    inv = fov / cz
+                    sh_pts.append((cxm + (dx * rx + dy * ry + dz * rz) * inv, cym - (dx * ux + dy * uy + dz * uz) * inv))
+            sh_pts = _clip_poly_2d(sh_pts, sw, sh) if len(sh_pts) >= 3 else None
+            if sh_pts is not None:
+                xs = [p[0] for p in sh_pts]
+                ys = [p[1] for p in sh_pts]
+                bx0 = max(0, int(min(xs)) - 2)
+                by0 = max(0, int(min(ys)) - 2)
+                bx1 = min(sw, int(max(xs)) + 3)
+                by1 = min(sh, int(max(ys)) + 3)
+                if bx1 > bx0 and by1 > by0:
+                    sh_surf = self._ensure_shadow_surf(sw, sh, surface)
+                    clip_r = pygame.Rect(bx0, by0, bx1 - bx0, by1 - by0)
+                    sh_surf.set_clip(clip_r)
+                    sh_surf.fill((0, 0, 0, 0), clip_r)
+                    draw_poly(sh_surf, (10, 12, 16, sh_alpha), sh_pts)
+                    sh_surf.set_clip(None)
+                    surface.blit(sh_surf, clip_r, clip_r)
 
         # 5. Collect lid decals, translucent glass, dynamic props, & Tech Deck board into unified painter's sort
-        for pts, col in park.lid_decals:
-            cam_pts = [cam.world_to_cam(p) for p in pts]
-            clipped = _clip_poly_near(cam_pts, 18.0)
-            if len(clipped) >= 3:
-                # Bias (-3.0) sits cleanly atop red canister lid while staying under board (-6.0)
-                avg_z = sum(c[2] for c in clipped) / len(clipped) - 3.0
-                fg_items.append((avg_z, clipped, col, None))
+        for pts, col in scache["lid_decals"]:
+            scr, avg_z = project_poly(pts)
+            if scr is not None:
+                fg_items.append((avg_z - 3.0, scr, col, None))
 
-        for pts, col_rgba, edge_rgba in getattr(park, "static_glass_faces", ()):
-            cam_pts = [cam.world_to_cam(p) for p in pts]
-            clipped = _clip_poly_near(cam_pts, 18.0)
-            if len(clipped) >= 3:
-                avg_z = sum(c[2] for c in clipped) / len(clipped)
-                fg_items.append((avg_z, clipped, col_rgba, edge_rgba))
+        for pts, col_rgba, edge_rgba in scache["glass"]:
+            scr, avg_z = project_poly(pts)
+            if scr is not None:
+                fg_items.append((avg_z, scr, col_rgba, edge_rgba))
 
+        shade_fn = self._shade_color
         for pts, col, do_shade in park.dynamic_plane_faces(t_sec):
-            cam_pts = [cam.world_to_cam(p) for p in pts]
-            clipped = _clip_poly_near(cam_pts, 18.0)
-            if len(clipped) >= 3:
-                avg_z = sum(c[2] for c in clipped) / len(clipped) - 1.5
-                fg_items.append((avg_z, clipped, self._shade_color(pts, col, do_shade), None))
+            scr, avg_z = project_poly(pts)
+            if scr is not None:
+                fg_items.append((avg_z - 1.5, scr, shade_fn(pts, col, do_shade), None))
 
         for pts, col, do_shade in self._board_faces(board):
-            cam_pts = [cam.world_to_cam(p) for p in pts]
-            clipped = _clip_poly_near(cam_pts, 18.0)
-            if len(clipped) >= 3:
-                avg_z = sum(c[2] for c in clipped) / len(clipped) - 6.0
-                fg_items.append((avg_z, clipped, self._shade_color(pts, col, do_shade), None))
+            scr, avg_z = project_poly(pts)
+            if scr is not None:
+                fg_items.append((avg_z - 6.0, scr, shade_fn(pts, col, do_shade), None))
 
         fg_items.sort(key=lambda item: item[0], reverse=True)
-        for _, clipped, col, edge_col in fg_items:
-            scr = [cam.project_cam(c) for c in clipped]
+        sh_surf = None
+        for _, scr, col, edge_col in fg_items:
             if len(col) == 4:
                 xs = [p[0] for p in scr]
                 ys = [p[1] for p in scr]
@@ -475,41 +724,60 @@ class ParkRenderer3D:
                 bx1 = min(sw, int(max(xs)) + 3)
                 by1 = min(sh, int(max(ys)) + 3)
                 if bx1 > bx0 and by1 > by0:
-                    sh_surf = self._ensure_shadow_surf(sw, sh)
+                    if sh_surf is None:
+                        sh_surf = self._ensure_shadow_surf(sw, sh, surface)
                     clip_r = pygame.Rect(bx0, by0, bx1 - bx0, by1 - by0)
                     sh_surf.set_clip(clip_r)
                     sh_surf.fill((0, 0, 0, 0), clip_r)
-                    pygame.draw.polygon(sh_surf, col, scr)
+                    draw_poly(sh_surf, col, scr)
                     if edge_col is not None:
-                        pygame.draw.polygon(sh_surf, edge_col, scr, 2)
+                        draw_poly(sh_surf, edge_col, scr, 2)
                     sh_surf.set_clip(None)
                     surface.blit(sh_surf, clip_r, clip_r)
             else:
-                pygame.draw.polygon(surface, col, scr)
+                fill_poly(surface, col, scr)
 
         # 6. Raised vector lines (flame stick red-marker scribbles)
-        for p1, p2, col, width in park.static_lines:
-            if p1[2] > 2.0 or p2[2] > 2.0:
-                self._draw_line_3d(surface, cam, p1, p2, col, width)
+        for p1, p2, col, width in scache["raised_lines"]:
+            draw_line_fast(p1, p2, col, width)
 
         # 7. Authentic 3D surface labels ('Ramp for finger boarding', '24 PACK', etc.)
-        for lbl in park.static_labels:
-            proj = cam.project_world(lbl["pos"])
-            if proj is None:
+        park_id = id(park)
+        for lidx, lbl in enumerate(park.static_labels):
+            lx, ly, lz = lbl["pos"]
+            dx, dy, dz = lx - px, ly - py, lz - pz
+            depth = dx * fx + dy * fy + dz * fz
+            if depth < 16.0:
                 continue
-            sx, sy, depth = proj
+            inv = fov / depth
+            sx = cxm + (dx * rx + dy * ry + dz * rz) * inv
+            sy = cym - (dx * ux + dy * uy + dz * uz) * inv
+            if sx < -220 or sx > sw + 220 or sy < -100 or sy > sh + 100:
+                continue
             ang = 0.0
             ldir = lbl.get("dir")
             if ldir is not None:
-                p2 = (lbl["pos"][0] + ldir[0] * 40.0, lbl["pos"][1] + ldir[1] * 40.0, lbl["pos"][2] + ldir[2] * 40.0)
-                proj2 = cam.project_world(p2)
-                if proj2 is not None:
-                    ang = -math.degrees(math.atan2(proj2[1] - sy, proj2[0] - sx))
-            scale = max(0.45, min(1.5, 920.0 / depth))
-            fsize = max(12, int(lbl["size"] * scale))
-            txt_surf = self._get_label_font(fsize).render(lbl["text"], True, lbl["color"])
-            if abs(ang) > 1.5:
-                txt_surf = pygame.transform.rotate(txt_surf, ang)
+                p2x = lx + ldir[0] * 40.0 - px
+                p2y = ly + ldir[1] * 40.0 - py
+                p2z = lz + ldir[2] * 40.0 - pz
+                d2 = p2x * fx + p2y * fy + p2z * fz
+                if d2 >= 16.0:
+                    inv2 = fov / d2
+                    sx2 = cxm + (p2x * rx + p2y * ry + p2z * rz) * inv2
+                    sy2 = cym - (p2x * ux + p2y * uy + p2z * uz) * inv2
+                    ang = -math.degrees(math.atan2(sy2 - sy, sx2 - sx))
+            scale = eff_scale * max(0.45, min(1.5, 920.0 / depth))
+            q_ang = int(round(ang / 3.0)) * 3 if abs(ang) > 1.5 else 0
+            fnt, qsize = self._get_label_font(lbl["size"] * scale)
+            rc_key = (park_id, lidx, qsize, q_ang)
+            txt_surf = self.rotated_label_cache.get(rc_key)
+            if txt_surf is None:
+                if len(self.rotated_label_cache) > 420:
+                    self.rotated_label_cache.clear()
+                txt_surf = fnt.render(lbl["text"], True, lbl["color"])
+                if q_ang != 0:
+                    txt_surf = match_alpha_surface(pygame.transform.rotate(txt_surf, q_ang))
+                self.rotated_label_cache[rc_key] = txt_surf
             surface.blit(txt_surf, txt_surf.get_rect(center=(int(sx), int(sy))))
 
         # 8. Snake Run slalom gates (draw active + next-up gate for crisp visual clarity)
@@ -527,36 +795,50 @@ class ParkRenderer3D:
                 prev_pt = None
                 first_pt = None
                 z_ring = gz + (math.sin(t_sec * 4.0) * 6.0 if is_next else 0.0)
+                lw_ring = 4 if is_next else 2
                 for i in range(segs):
                     a = (2.0 * math.pi * i) / segs
                     pt = (gx + math.cos(a) * rad * pulse, gy + math.sin(a) * rad * pulse, z_ring)
                     if prev_pt is not None:
-                        self._draw_line_3d(surface, cam, prev_pt, pt, ring_col, 4 if is_next else 2)
+                        draw_line_fast(prev_pt, pt, ring_col, lw_ring)
                     else:
                         first_pt = pt
                     prev_pt = pt
                 if prev_pt and first_pt:
-                    self._draw_line_3d(surface, cam, prev_pt, first_pt, ring_col, 4 if is_next else 2)
+                    draw_line_fast(prev_pt, first_pt, ring_col, lw_ring)
 
                 if is_next:
-                    self._draw_line_3d(surface, cam, (gx, gy, gz - 12.0), (gx, gy, gz + 54.0), (255, 224, 96), 3)
-                    gp = cam.project_world((gx, gy, gz + 64.0))
-                    if gp:
-                        lbl_s = self._get_label_font(22).render(f"GATE {g['id'] + 1}: {g['name']}", True, (255, 240, 130))
-                        surface.blit(lbl_s, lbl_s.get_rect(center=(int(gp[0]), int(gp[1]))))
+                    draw_line_fast((gx, gy, gz - 12.0), (gx, gy, gz + 54.0), (255, 224, 96), 3)
+                    dx, dy, dz = gx - px, gy - py, gz + 64.0 - pz
+                    gd = dx * fx + dy * fy + dz * fz
+                    if gd >= 16.0:
+                        inv = fov / gd
+                        gsx = cxm + (dx * rx + dy * ry + dz * rz) * inv
+                        gsy = cym - (dx * ux + dy * uy + dz * uz) * inv
+                        if -200 <= gsx <= sw + 200 and -80 <= gsy <= sh + 80:
+                            lbl_font, _ = self._get_label_font(max(12, 22 * eff_scale))
+                            lbl_s = lbl_font.render(f"GATE {g['id'] + 1}: {g['name']}", True, (255, 240, 130))
+                            surface.blit(lbl_s, lbl_s.get_rect(center=(int(gsx), int(gsy))))
 
         # 9. Floating 3D particles
         for p in board.particles:
-            proj = cam.project_world((p.x, p.y, p.z))
-            if proj is None:
+            dx, dy, dz = p.x - px, p.y - py, p.z - pz
+            depth = dx * fx + dy * fy + dz * fz
+            if depth < 16.0:
                 continue
-            sx, sy, depth = proj
-            r = max(2, int(p.size * (820.0 / depth) * (p.life / p.max_life)))
-            pygame.draw.circle(surface, p.color, (int(sx), int(sy)), r)
+            inv = fov / depth
+            sx = cxm + (dx * rx + dy * ry + dz * rz) * inv
+            sy = cym - (dx * ux + dy * uy + dz * uz) * inv
+            if -32 <= sx <= sw + 32 and -32 <= sy <= sh + 32:
+                r = max(1, int(p.size * (820.0 / depth) * eff_scale * (p.life / p.max_life)))
+                pygame.draw.circle(surface, p.color, (int(sx), int(sy)), r)
 
         # 10. Active finger touch indicators (Touchgrind tactile finger pads!)
         if finger_points:
             pad_dot = (255, 198, 68) if getattr(board, "lefty_stance", False) else (70, 225, 255)
-            for fx, fy in finger_points:
-                pygame.draw.circle(surface, (255, 255, 255), (int(fx), int(fy)), 26, 3)
-                pygame.draw.circle(surface, pad_dot, (int(fx), int(fy)), 12)
+            r_outer = max(8, int(26 * eff_scale))
+            r_inner = max(4, int(12 * eff_scale))
+            for fpx, fpy in finger_points:
+                cx_p, cy_p = int(fpx * eff_scale), int(fpy * eff_scale)
+                pygame.draw.circle(surface, (255, 255, 255), (cx_p, cy_p), r_outer, max(1, int(3 * eff_scale)))
+                pygame.draw.circle(surface, pad_dot, (cx_p, cy_p), r_inner)

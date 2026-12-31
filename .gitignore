@@ -5,4 +5,5 @@ dist/
 .venv/
 .aider*
 *.log
+*.egg-info/
 .plastic_board_got_fingered.json
