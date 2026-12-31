@@ -4,12 +4,16 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding 
 
 **Always Free & Open Source (GPLv3):** *Plastic Board Got Fingered* is and will **always be licensed under the GNU General Public License v3.0 (GPLv3+)** — **free as in freedom and free as in beer**. Read [LICENSE](LICENSE) for full terms.
 
-- **Install via pip (Beta 3 SE)**: `pip install plastic-board-got-fingered` (then run `plasticboard`)
-- **Beta 3 SE APK (`v0.3.3-beta3-se` — Android 15/16 16 KB Page-Size Aligned + GPU 60 FPS + Levels 1, 2 & 3 + Leftier's Bar Surprises & Hacks)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
+- **Install via pip (Ultra Special Edition `v0.4.0`)**: `pip install plastic-board-got-fingered` (run `plasticboard` for 2D default or `plasticboard-ultra` for 3D R/G on launch)
+- **Ultra Special Edition APK (`v0.4.0-ultra-3d` — Stereoscopic Red(L)/Green(R) 3D + Android 15/16 16 KB Page-Size Aligned + GPU 60 FPS + Levels 1, 2 & 3 + Leftier's Bar Surprises & Hacks)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
 - **Play Online (GitHub Pages)**: https://jjivany.github.io/plastic-board-got-fingered/
 - **itch.io Page**: https://jayjayivanygmailcom.itch.io/plastic-board-got-fingered
 - **PyPI Package**: https://pypi.org/project/plastic-board-got-fingered/
 - **Source Repository**: https://github.com/jjivany/plastic-board-got-fingered
+
+## Ultra Special Edition — Virtual Boy Style Red (L) / Green (R) 3D
+- **Start in 2D by Default, Toggle 3D Anytime**: Every platform (Desktop, Web, Android APK, iOS) launches in standard 2D and lets you switch to **Stereoscopic Red(L)/Green(R) Anaglyph 3D** anytime via the **`3D R(L)/G(R)`** menu/HUD pill or by pressing **`V`** (or launch with `plasticboard-ultra` / `--ultra` / `ultra_special_edition.py` to boot directly into 3D).
+- **Adjustable Depth & Lens Check**: Press **`[`** / **`]`** (or **`-`** / **`=`**) to dial stereo pop-out strength from **`45%`** to **`220%`**, with pure Red `L ●` and Green `R ●` calibration dots on the stereo pill and luminance-balanced UI across both lenses.
 
 ## Levels
 ### Level 1: "Snaking Hangers"
@@ -39,12 +43,14 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding 
 ## Install & Run via pip
 ```bash
 pip install plastic-board-got-fingered
-plasticboard
+plasticboard        # Standard 2D (press V or tap HUD pill for 3D R/G)
+plasticboard-ultra  # Ultra Special Edition (boots directly in 3D R/G)
 ```
 
 Or run directly from a cloned checkout:
 ```bash
-/home/jason/wincurl/.venv/bin/python main.py
+/home/jason/wincurl/.venv/bin/python main.py          # 2D default
+/home/jason/wincurl/.venv/bin/python main.py --ultra  # 3D R(L)/G(R) on launch
 ```
 
 ## Build Android APK (Buildozer)
@@ -56,7 +62,7 @@ buildozer android debug
 ## Hybrid Touch & Desktop Controls
 - **2-Finger Touch (Touchgrind)**: Drag two fingers to push/carve, twist to steer/shuvit, flick up fast to Ollie, flick sideways in air to Kickflip/Heelflip.
 - **1-Finger / Mouse Hybrid**: Drag anywhere to steer/push relative to camera, swipe up to Ollie, swipe sideways in air to Flip, or tap corner `[OLLIE]`, `[KICKFLIP]`, `[SHUVIT]`, `[MANUAL]` pads and `[LEFTY]` HUD toggle.
-- **Keyboard**: `WASD`/Arrows carve & push, `Space` charge & Ollie, `Q`/`J` Kickflip, `E`/`L` Heelflip, `R`/`K` Pop Shuvit, `Shift`/`M` Manual, `F` Lefty Stance (`1.5x`), `C` switch Camera (`DIORAMA` / `CHASE` / `CORNER`), `T` toggle touch pads, `X` quick reset.
+- **Keyboard**: `WASD`/Arrows carve & push, `Space` charge & Ollie, `Q`/`J` Kickflip, `E`/`L` Heelflip, `R`/`K` Pop Shuvit, `Shift`/`M` Manual, `F` Lefty Stance (`1.5x`), `C` switch Camera (`DIORAMA` / `CHASE` / `CORNER`), `V` toggle 3D R(L)/G(R), `[` / `]` adjust 3D depth, `T` toggle touch pads, `X` quick reset.
 
 ## License
 GNU General Public License v3.0 or later ([GPL-3.0-or-later](LICENSE)). **Free as in freedom and free as in beer — always.**

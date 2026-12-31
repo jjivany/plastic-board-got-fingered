@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plastic-board-got-fingered"
-version = "0.3.3"
-description = "Beta 3 SE: A 3D touch-sports fingerboarding game built around DIY household skateparks. Always GPLv3 — free as in freedom and free as in beer."
+version = "0.4.0"
+description = "Ultra Special Edition: A 3D touch-sports fingerboarding game built around DIY household skateparks, with optional Red(L)/Green(R) Stereoscopic 3D mode. Always GPLv3 — free as in freedom and free as in beer."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -30,6 +30,7 @@ PlayOnline = "https://jjivany.github.io/plastic-board-got-fingered/"
 
 [project.scripts]
 plasticboard = "plastic_board_got_fingered:cli_main"
+plasticboard-ultra = "plastic_board_got_fingered:cli_ultra"
 plastic-board-got-fingered = "plastic_board_got_fingered:cli_main"
 
 [tool.setuptools.package-dir]

@@ -1,4 +1,4 @@
-"""Plastic Board Got Fingered — Beta 3 SE (GPLv3: free as in freedom and beer)."""
+"""Plastic Board Got Fingered — Ultra Special Edition (GPLv3: free as in freedom and beer)."""
 
 import os
 import sys
@@ -14,3 +14,11 @@ def cli_main():
     from main import main
 
     asyncio.run(main())
+
+
+def cli_ultra():
+    """Launch Ultra Special Edition (Red-Left / Green-Right Anaglyph 3D)."""
+    import asyncio
+    from main import main
+
+    asyncio.run(main(ultra_3d=True))

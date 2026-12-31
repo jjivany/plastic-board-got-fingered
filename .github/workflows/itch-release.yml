@@ -81,7 +81,7 @@ jobs:
       - name: Build WebAssembly for itch.io
         run: |
           mkdir -p pbgf_web
-          cp main.py park_snaking_hangers.py park_shed_bar.py park_glass_escalator.py physics_board.py renderer_3d.py audio_engine.py ui_helpers.py icon.png pbgf_web/
+          cp main.py ultra_special_edition.py park_snaking_hangers.py park_shed_bar.py park_glass_escalator.py physics_board.py renderer_3d.py audio_engine.py ui_helpers.py icon.png pbgf_web/
           cp -r assets pbgf_web/
           python -m pygbag --build pbgf_web
           python3 prepare_web_build.py pbgf_web/build/web pbgf_web
@@ -116,7 +116,7 @@ jobs:
             echo "BUTLER_API_KEY secret is not set. Skipping itch.io deployment."
             exit 0
           fi
-          VERSION="0.3.3-beta3-se"
+          VERSION="0.4.0-ultra-3d"
           if [ -f "artifacts/pbgf-windows/plasticboard.exe" ]; then
             ./butler push artifacts/pbgf-windows "$ITCH_TARGET:windows" --userversion "$VERSION"
           fi
