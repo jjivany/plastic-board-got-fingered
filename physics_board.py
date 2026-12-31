@@ -61,7 +61,20 @@ class Fingerboard:
         self.particles = []
         self.objectives = {}
         self.lefty_stance = False
+        self.cheat_moon_grav = False
+        self.cheat_turbo = False
+        self.cheat_magnet_rails = False
+        self.cheat_no_bail = False
         self.reset(park)
+
+    def has_active_cheats(self):
+        return bool(self.cheat_moon_grav or self.cheat_turbo or self.cheat_magnet_rails or self.cheat_no_bail)
+
+    def eff_gravity(self):
+        return self.GRAVITY * (0.48 if self.cheat_moon_grav else 1.0)
+
+    def eff_max_speed(self):
+        return self.MAX_SPEED * (1.65 if self.cheat_turbo else 1.0)
 
     def reset(self, park=None):
         if park is not None:
@@ -141,6 +154,8 @@ class Fingerboard:
         if self.lefty_stance:
             pts = int(pts * 1.5)
             label = f"Lefty {label}"
+        if self.cheat_no_bail:
+            pts = int(pts * 3.0)
         if not self.combo_tricks or self.combo_tricks[-1] != label:
             self.combo_tricks.append(label)
             self.combo_mult = min(12, self.combo_mult + 1 if len(self.combo_tricks) > 1 else 1)
@@ -276,6 +291,7 @@ class Fingerboard:
         speed = math.hypot(self.vx, self.vy)
 
         if not self.airborne and not self.grinding:
+            turbo_m = 1.55 if self.cheat_turbo else 1.0
             if world_drag_vec is not None and (abs(world_drag_vec[0]) > 0.01 or abs(world_drag_vec[1]) > 0.01):
                 wx, wy = world_drag_vec
                 wlen = math.hypot(wx, wy)
@@ -283,7 +299,7 @@ class Fingerboard:
                 diff = _norm_angle(target_yaw - self.yaw)
                 # Responsive carve toward finger drag direction
                 self.yaw = _norm_angle(self.yaw + clamp(diff, -5.5 * dt, 5.5 * dt))
-                accel = min(680.0, wlen * 22.0)
+                accel = min(680.0 * turbo_m, wlen * 22.0 * turbo_m)
                 self.vx += math.cos(self.yaw) * accel * dt
                 self.vy += math.sin(self.yaw) * accel * dt
             else:
@@ -292,8 +308,8 @@ class Fingerboard:
                 self.yaw = _norm_angle(self.yaw + steer_axis * turn_rate * dt)
                 if abs(push_axis) > 0.01:
                     fx, fy = math.cos(self.yaw), math.sin(self.yaw)
-                    self.vx += fx * push_axis * 540.0 * dt
-                    self.vy += fy * push_axis * 540.0 * dt
+                    self.vx += fx * push_axis * 540.0 * turbo_m * dt
+                    self.vy += fy * push_axis * 540.0 * turbo_m * dt
                 elif speed > 10.0:
                     # Slight auto-align velocity with carved wheels (skate grip!)
                     fwd_x, fwd_y = math.cos(self.yaw), math.sin(self.yaw)
@@ -396,21 +412,54 @@ class Fingerboard:
                 return []
 
         # ---- FREE / AIR / GROUND MOTION ----
+        if hasattr(park, "step_park"):
+            park.step_park(dt, self)
+
         self.x += self.vx * dt
         self.y += self.vy * dt
 
+        max_spd = self.eff_max_speed()
         speed = math.hypot(self.vx, self.vy)
-        if speed > self.MAX_SPEED:
-            scale = self.MAX_SPEED / speed
+        if speed > max_spd:
+            scale = max_spd / speed
             self.vx *= scale
             self.vy *= scale
 
-        # Check horizontal collisions (canister, tape roll, plane/PVC, tray walls)
+        # Check horizontal collisions (canister, tape roll, plane/PVC, bar surprises, tray walls)
         events = park.resolve_horizontal_colliders(self)
         for ev in events:
             if ev == "canister_hit":
                 audio.play_canister()
                 self._spawn_burst(self.x, self.y, self.z + 8.0, (220, 70, 60), 7, 90.0)
+            elif ev == "cork_pop":
+                audio.play_cork()
+                self._add_trick("POPPED BUBBLY! (Sparkling Wine)", 380, (255, 240, 145))
+                self._spawn_burst(self.x, self.y, self.z + 24.0, (255, 245, 195), 18, 160.0)
+                vibrate_android(28)
+            elif ev == "champagne_boost":
+                audio.play_cork()
+                self._add_trick("CHAMPAGNE FIZZ JET!", 350, (255, 236, 130))
+                self._spawn_burst(self.x, self.y, self.z + 10.0, (255, 248, 200), 14, 140.0)
+            elif ev == "ipa_bump":
+                audio.play_cork()
+                self._add_trick("HOP-SLAM IPA BUMP!", 240, (242, 168, 68))
+                self._spawn_burst(self.x, self.y, self.z + 14.0, (246, 224, 118), 10, 110.0)
+            elif ev == "keiths_clink":
+                audio.play_glass()
+                self._add_trick("KEITH'S BOTTLE CLINK!", 220, (232, 128, 72))
+                self._spawn_burst(self.x, self.y, self.z + 14.0, (242, 180, 96), 8, 95.0)
+            elif ev == "keiths_air":
+                audio.play_glass()
+                self._add_trick("PRIDE OF THE SHED! (Keith's Air)", 360, (236, 98, 92))
+                self._spawn_burst(self.x, self.y, self.z + 6.0, (238, 112, 92), 10, 115.0)
+            elif ev == "bottle_cap":
+                audio.play_glass()
+                self._add_trick("KEITH'S CAP SPIN! (Those Who Like It)", 260, (255, 218, 86))
+                self._spawn_burst(self.x, self.y, self.z + 6.0, (248, 212, 92), 9, 105.0)
+            elif ev == "bikini_gap":
+                audio.play_trick()
+                self._add_trick("BIKINI TWIN PEAKS GAP!", 420, (255, 116, 194))
+                self._spawn_burst(self.x, self.y, self.z - 8.0, (255, 132, 204), 14, 125.0)
             elif ev == "tape_pop":
                 audio.play_pop()
                 self._add_trick("Tape Roll Transfer", 160, (245, 230, 175))
@@ -487,9 +536,13 @@ class Fingerboard:
             best_rail = None
             best_dist = 999.0
             best_t = 0.0
-            for rail in park.grind_rails:
+            rad_mult = 1.9 if self.cheat_magnet_rails else 1.0
+            rails = list(park.grind_rails)
+            if hasattr(park, "dynamic_rails"):
+                rails.extend(park.dynamic_rails())
+            for rail in rails:
                 t, cx, cy, cz, dxy, dz = _closest_point_on_segment_3d(self.x, self.y, self.z, rail.p1, rail.p2)
-                if dxy <= rail.radius + 8.0 and -12.0 <= dz <= 22.0 and dxy < best_dist:
+                if dxy <= (rail.radius + 8.0) * rad_mult and -12.0 <= dz <= 22.0 * rad_mult and dxy < best_dist:
                     best_rail = rail
                     best_dist = dxy
                     best_t = t
@@ -542,7 +595,7 @@ class Fingerboard:
 
         if self.airborne or self.z > gz + 2.5:
             self.airborne = True
-            self.vz -= self.GRAVITY * dt
+            self.vz -= self.eff_gravity() * dt
             self.z += self.vz * dt
             self.air_peak_z = max(self.air_peak_z, self.z)
 
@@ -575,40 +628,56 @@ class Fingerboard:
                 self.z = gz
                 self.airborne = False
 
-                # Check landing roll alignment (forgiving +-58 deg)
-                wrapped_roll = abs(_norm_angle(self.roll))
-                if wrapped_roll > 1.05 and self.bail_timer <= 0.0:
-                    self._trigger_bail(audio)
-                    self.vz = 0.0
-                else:
+                if stag == "bikini_cup":
                     self.roll = 0.0
                     self.v_roll = 0.0
-                    # Snap yaw offset cleanly into travel yaw (for clean 180s/shuvs)
-                    snapped = round(self.visual_yaw_off / math.pi) * math.pi
                     self.visual_yaw_off = 0.0
                     self.v_yaw_off = 0.0
-                    if abs(snapped) > 0.5 and self.flip_count == 0 and self.heelflip_count == 0:
-                        pass
-                    self.vz = 0.0
-                    audio.play_land()
-                    vibrate_android(14)
-                    self._spawn_burst(self.x, self.y, self.z + 2.0, (220, 200, 175), 5, 65.0)
+                    self.airborne = True
+                    self.vz = 315.0
+                    self.air_start_z = self.z
+                    self.air_peak_z = self.z
+                    audio.play_pop()
+                    vibrate_android(22)
+                    self._add_trick("SECOND BASE BOING! (Bikini Cushion)", 350, (255, 118, 196))
+                    self._spawn_burst(self.x, self.y, self.z + 4.0, (252, 132, 198), 12, 115.0)
+                else:
+                    # Check landing roll alignment (forgiving +-58 deg, or auto-stick with Zero Bail cheat!)
+                    wrapped_roll = abs(_norm_angle(self.roll))
+                    if wrapped_roll > 1.05 and self.bail_timer <= 0.0 and not self.cheat_no_bail:
+                        self._trigger_bail(audio)
+                        self.vz = 0.0
+                    else:
+                        if wrapped_roll > 1.05 and self.cheat_no_bail:
+                            self._add_trick("NO-BAIL CHEAT SAVE!", 250, (125, 255, 185))
+                        self.roll = 0.0
+                        self.v_roll = 0.0
+                        # Snap yaw offset cleanly into travel yaw (for clean 180s/shuvs)
+                        snapped = round(self.visual_yaw_off / math.pi) * math.pi
+                        self.visual_yaw_off = 0.0
+                        self.v_yaw_off = 0.0
+                        if abs(snapped) > 0.5 and self.flip_count == 0 and self.heelflip_count == 0:
+                            pass
+                        self.vz = 0.0
+                        audio.play_land()
+                        vibrate_android(14)
+                        self._spawn_burst(self.x, self.y, self.z + 2.0, (220, 200, 175), 5, 65.0)
 
-                    # Special landing awards (works uniformly across Level 1 & Level 2)
-                    if stag == "canister":
-                        if "red_lid" in self.objectives:
-                            self.objectives["red_lid"] = True
-                            self._add_trick("RED CANISTER LID!", 350, (255, 115, 105))
-                        elif "red_cap" in self.objectives:
-                            self.objectives["red_cap"] = True
-                            self._add_trick("RED CAP STALL!", 380, (255, 115, 105))
-                    if self.air_peak_z - self.air_start_z >= 88.0 or (self.air_peak_z >= 120.0 and stag == "popsicle_ramp"):
-                        if "ramp_air" in self.objectives:
-                            self.objectives["ramp_air"] = True
-                            self._add_trick("GLUE-SEAM BIG AIR!", 300, (255, 224, 96))
-                        elif "bust_nut" in self.objectives:
-                            self.objectives["bust_nut"] = True
-                            self._add_trick("BUSTING A NUT! (Big Air)", 340, (255, 224, 96))
+                        # Special landing awards (works uniformly across Level 1 & Level 2)
+                        if stag == "canister":
+                            if "red_lid" in self.objectives:
+                                self.objectives["red_lid"] = True
+                                self._add_trick("RED CANISTER LID!", 350, (255, 115, 105))
+                            elif "red_cap" in self.objectives:
+                                self.objectives["red_cap"] = True
+                                self._add_trick("RED CAP STALL!", 380, (255, 115, 105))
+                        if self.air_peak_z - self.air_start_z >= 88.0 or (self.air_peak_z >= 120.0 and stag == "popsicle_ramp"):
+                            if "ramp_air" in self.objectives:
+                                self.objectives["ramp_air"] = True
+                                self._add_trick("GLUE-SEAM BIG AIR!", 300, (255, 224, 96))
+                            elif "bust_nut" in self.objectives:
+                                self.objectives["bust_nut"] = True
+                                self._add_trick("BUSTING A NUT! (Big Air)", 340, (255, 224, 96))
 
                 if self.combo_score > 0:
                     self.combo_grace = 0.95

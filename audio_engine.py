@@ -100,6 +100,8 @@ class FingerboardAudioEngine:
         self.snd_trick = None
         self.snd_hover = None
         self.snd_click = None
+        self.snd_cork = None
+        self.snd_glass = None
         self.snd_music = None
 
         self._music_playing = False
@@ -122,6 +124,8 @@ class FingerboardAudioEngine:
             "snd_trick": cls._synth_trick,
             "snd_hover": cls._synth_hover,
             "snd_click": cls._synth_click,
+            "snd_cork": cls._synth_cork,
+            "snd_glass": cls._synth_glass,
             "theme": cls._synth_theme,
         }
 
@@ -257,6 +261,12 @@ class FingerboardAudioEngine:
 
     def play_click(self):
         self._play(self.snd_click, self.ch_ui, 0.65)
+
+    def play_cork(self):
+        self._play(self.snd_cork, self.ch_sfx, 0.88)
+
+    def play_glass(self):
+        self._play(self.snd_glass, self.ch_sfx, 0.78)
 
     # ---- Pure-Python Procedural Sound Synthesizers ----
 
@@ -446,6 +456,40 @@ class FingerboardAudioEngine:
             t = i / SAMPLE_RATE
             s = math.sin(2.0 * math.pi * 840.0 * t) * math.exp(-t * 45.0) + math.sin(2.0 * math.pi * 420.0 * t) * math.exp(-t * 30.0)
             samples.append(s * 0.4)
+        return _pack_mono_to_stereo_wav_bytes(samples)
+
+    @staticmethod
+    def _synth_cork():
+        """Hollow champagne cork pop + crisp carbonated fizz tail."""
+        rng = random.Random(909)
+        n = int(SAMPLE_RATE * 0.48)
+        samples = []
+        prev = 0.0
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            pop_f = 190.0 + 360.0 * math.exp(-t * 28.0)
+            pop = math.sin(2.0 * math.pi * pop_f * t) * math.exp(-t * 22.0) * 0.85
+            white = rng.uniform(-1.0, 1.0)
+            hp = white - prev * 0.82
+            prev = white
+            fizz_env = math.exp(-max(0.0, t - 0.03) * 6.2) * (1.0 if t > 0.025 else 0.0)
+            samples.append(max(-0.95, min(0.95, pop + hp * fizz_env * 0.36)))
+        return _pack_mono_to_stereo_wav_bytes(samples)
+
+    @staticmethod
+    def _synth_glass():
+        """Bright amber bottle / goblet glass clink."""
+        n = int(SAMPLE_RATE * 0.28)
+        samples = []
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            env = math.exp(-t * 14.0) * min(1.0, t / 0.003)
+            s = (
+                math.sin(2.0 * math.pi * 1760.0 * t) * 0.45
+                + math.sin(2.0 * math.pi * 2645.0 * t) * 0.30
+                + math.sin(2.0 * math.pi * 3920.0 * t) * 0.15
+            )
+            samples.append(s * env * 0.8)
         return _pack_mono_to_stereo_wav_bytes(samples)
 
     @staticmethod

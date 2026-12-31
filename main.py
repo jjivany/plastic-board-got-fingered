@@ -34,11 +34,21 @@ from pygame.locals import (
     K_SPACE,
     K_LSHIFT,
     K_RSHIFT,
+    K_1,
+    K_2,
+    K_3,
+    K_4,
+    K_5,
+    K_6,
+    K_7,
+    K_8,
     K_a,
+    K_b,
     K_c,
     K_d,
     K_e,
     K_f,
+    K_h,
     K_j,
     K_k,
     K_l,
@@ -81,6 +91,7 @@ from ui_helpers import (
 )
 
 GAME_TITLE = "Plastic Board Got Fingered"
+GAME_BUILD_TAG = "Beta 3 SE"
 
 
 class PlasticBoardGame:
@@ -262,6 +273,7 @@ class PlasticBoardGame:
             ("PADS", pygame.Rect(self.canvas_w - 129, 80, 106, 46)),
             ("MUTE", pygame.Rect(self.canvas_w - 245, 134, 106, 46)),
             ("PAUSE", pygame.Rect(self.canvas_w - 129, 134, 106, 46)),
+            ("HACKS", pygame.Rect(self.canvas_w - 245, 188, 222, 46)),
         ]
 
         self.touch_pads = [
@@ -272,10 +284,25 @@ class PlasticBoardGame:
         ]
 
         self.pause_buttons = [
-            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 180, 440, 84)),
-            ("RESTART", "RESTART LEVEL", (38, 142, 208), pygame.Rect(cx - 220, cy - 74, 440, 84)),
-            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 32, 440, 84)),
-            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 138, 440, 84)),
+            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 126, 440, 74)),
+            ("HACKS", "SURPRISES & HACKS", (184, 52, 142), pygame.Rect(cx - 220, cy - 38, 440, 74)),
+            ("RESTART", "RESTART LEVEL", (38, 142, 208), pygame.Rect(cx - 220, cy + 50, 440, 74)),
+            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 138, 440, 74)),
+            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 226, 440, 74)),
+        ]
+
+        hw, hh, hgap = 316, 82, 16
+        hl, hr = cx - hw - hgap // 2, cx + hgap // 2
+        self.hacks_buttons = [
+            ("BIKINI", "DROP BIKINI TOP", (228, 62, 138), pygame.Rect(hl, cy - 180, hw, hh)),
+            ("BUBBLY", "POP SPARKLING WINE", (212, 158, 38), pygame.Rect(hr, cy - 180, hw, hh)),
+            ("PARTY", "SHED PARTY BOMB!", (172, 56, 198), pygame.Rect(hl, cy - 82, hw, hh)),
+            ("STORM", "TRICK STORM! +2500", (36, 156, 218), pygame.Rect(hr, cy - 82, hw, hh)),
+            ("MOON", "MOON GRAVITY", (74, 112, 196), pygame.Rect(hl, cy + 16, hw, hh)),
+            ("TURBO", "TURBO SHED SPEED", (204, 102, 38), pygame.Rect(hr, cy + 16, hw, hh)),
+            ("MAGNET", "MAGNET RAILS", (42, 164, 154), pygame.Rect(hl, cy + 114, hw, hh)),
+            ("NO_BAIL", "ZERO BAIL + 3X PTS", (56, 168, 96), pygame.Rect(hr, cy + 114, hw, hh)),
+            ("BACK", "BACK TO BAR", (202, 68, 62), pygame.Rect(cx - 200, cy + 234, 400, 80)),
         ]
 
         self.over_buttons = [
@@ -298,7 +325,17 @@ class PlasticBoardGame:
 
     def start_run(self, mode):
         self.game_mode = mode
+        prev_moon = getattr(self.board, "cheat_moon_grav", False)
+        prev_turbo = getattr(self.board, "cheat_turbo", False)
+        prev_mag = getattr(self.board, "cheat_magnet_rails", False)
+        prev_nobail = getattr(self.board, "cheat_no_bail", False)
         self.board = Fingerboard(self.park)
+        self.board.cheat_moon_grav = prev_moon
+        self.board.cheat_turbo = prev_turbo
+        self.board.cheat_magnet_rails = prev_mag
+        self.board.cheat_no_bail = prev_nobail
+        if hasattr(self.park, "reset_surprises"):
+            self.park.reset_surprises()
         self.park.prop_spin_boost = 0.0
         self.park.plane_wobble = 0.0
         self.heat_time = 90.0
@@ -312,6 +349,82 @@ class PlasticBoardGame:
         self.last_two_mid = None
         self.cam.snap_to_board(self.board, self.park)
         self.app_state = "PLAY"
+
+    def _ensure_shed_bar_for_surprise(self):
+        if self.park.LEVEL_ID != "shed_bar":
+            shed_idx = next((i for i, l in enumerate(self.levels) if l.LEVEL_ID == "shed_bar"), 1)
+            self.select_level(shed_idx)
+            self.start_run(self.game_mode)
+
+    def _activate_hack(self, hid):
+        """Trigger a Shed Bar surprise or toggle a cheat hack cleanly."""
+        if hid == "BACK":
+            self.audio.play_click()
+            self.app_state = "PLAY"
+            return
+
+        if hid == "BIKINI":
+            self._ensure_shed_bar_for_surprise()
+            self.park.drop_bikini(manual=True)
+            self.audio.play_hanger()
+            self.board._add_trick("BIKINI DROP INBOUND!", 300, (255, 118, 196))
+            self.board._spawn_burst(self.park.BIKINI_POS[0], self.park.BIKINI_POS[1], 190.0, (255, 128, 196), 16, 130.0)
+            self.app_state = "PLAY"
+        elif hid == "BUBBLY":
+            self._ensure_shed_bar_for_surprise()
+            self.park.pop_sparkling_wine()
+            self.audio.play_cork()
+            self.board._add_trick("POPPED BUBBLY! (Cork Fly)", 400, (255, 240, 145))
+            bx, by = self.park.BUBBLY_POS
+            self.board._spawn_burst(bx, by, self.park.BUBBLY_H + 14.0, (255, 246, 190), 20, 165.0)
+            self.app_state = "PLAY"
+        elif hid == "PARTY":
+            self._ensure_shed_bar_for_surprise()
+            self.park.drop_bikini(manual=True)
+            self.park.pop_sparkling_wine()
+            self.park.ipa_wobble = 1.0
+            self.audio.play_cork()
+            self.audio.play_glass()
+            self.audio.play_trick()
+            self.board._add_trick("SHED BAR PARTY BOMB!", 1500, (255, 165, 235))
+            self.board._spawn_burst(0.0, -120.0, 120.0, (255, 224, 96), 24, 175.0)
+            self.app_state = "PLAY"
+        elif hid == "STORM":
+            self.board.grinding = False
+            self.board.active_rail = None
+            self.board.airborne = True
+            self.board.vz = max(self.board.vz, 380.0)
+            self.board.trigger_flip(1)
+            self.board.trigger_shuvit(1)
+            self.board.total_score += 2500
+            self.audio.play_trick()
+            self.board._add_trick("HACK TRICK STORM! +2500", 850, (78, 232, 255))
+            self.board._spawn_burst(self.board.x, self.board.y, self.board.z + 18.0, (82, 238, 255), 22, 160.0)
+            self.app_state = "PLAY"
+        elif hid == "MOON":
+            self.board.cheat_moon_grav = not self.board.cheat_moon_grav
+            self.audio.play_hover()
+            self.board.banner_text = f"MOON GRAVITY {'ON' if self.board.cheat_moon_grav else 'OFF'}"
+            self.board.banner_timer = 1.4
+            self.board.banner_color = (120, 210, 255)
+        elif hid == "TURBO":
+            self.board.cheat_turbo = not self.board.cheat_turbo
+            self.audio.play_hover()
+            self.board.banner_text = f"TURBO SHED {'ON' if self.board.cheat_turbo else 'OFF'}"
+            self.board.banner_timer = 1.4
+            self.board.banner_color = (255, 182, 86)
+        elif hid == "MAGNET":
+            self.board.cheat_magnet_rails = not self.board.cheat_magnet_rails
+            self.audio.play_hover()
+            self.board.banner_text = f"MAGNET RAILS {'ON' if self.board.cheat_magnet_rails else 'OFF'}"
+            self.board.banner_timer = 1.4
+            self.board.banner_color = (96, 245, 224)
+        elif hid == "NO_BAIL":
+            self.board.cheat_no_bail = not self.board.cheat_no_bail
+            self.audio.play_hover()
+            self.board.banner_text = "ZERO BAIL + 3X CHEAT ON!" if self.board.cheat_no_bail else "ZERO BAIL OFF"
+            self.board.banner_timer = 1.4
+            self.board.banner_color = (125, 255, 175)
 
     def _finish_heat(self, won=False):
         self.board._bank_combo(self.audio)
@@ -382,6 +495,8 @@ class PlasticBoardGame:
                     self.audio.play_click()
                     if bid == "RESUME":
                         self.app_state = "PLAY"
+                    elif bid == "HACKS":
+                        self.app_state = "HACKS"
                     elif bid == "RESTART":
                         self.start_run(self.game_mode)
                     elif bid == "CAM":
@@ -389,6 +504,14 @@ class PlasticBoardGame:
                     elif bid == "MENU":
                         self.audio.update_loops(0.0, 0.0)
                         self.app_state = "MENU"
+                    return
+            return
+
+        if self.app_state == "HACKS":
+            for bid, _, _, rect in self.hacks_buttons:
+                if rect.collidepoint(mx, my):
+                    self.audio.play_click()
+                    self._activate_hack(bid)
                     return
             return
 
@@ -418,6 +541,9 @@ class PlasticBoardGame:
                 elif bid == "PAUSE":
                     self.audio.update_loops(0.0, 0.0)
                     self.app_state = "PAUSED"
+                elif bid == "HACKS":
+                    self.audio.update_loops(0.0, 0.0)
+                    self.app_state = "HACKS"
                 return
 
         if self.show_touch_pads:
@@ -539,10 +665,15 @@ class PlasticBoardGame:
             if self.app_state == "PLAY":
                 self.audio.update_loops(0.0, 0.0)
                 self.app_state = "PAUSED"
-            elif self.app_state == "PAUSED":
+            elif self.app_state in ("PAUSED", "HACKS"):
                 self.app_state = "PLAY"
             elif self.app_state == "HOWTO":
                 self.app_state = "MENU"
+            return
+
+        if key == K_h and self.app_state in ("PLAY", "HACKS"):
+            self.audio.update_loops(0.0, 0.0)
+            self.app_state = "HACKS" if self.app_state == "PLAY" else "PLAY"
             return
 
         if key == K_c:
@@ -560,6 +691,22 @@ class PlasticBoardGame:
         elif key == K_f:
             self.board.toggle_lefty()
             self.audio.play_hover()
+        elif key in (K_b, K_1):
+            self._activate_hack("BIKINI")
+        elif key == K_2:
+            self._activate_hack("BUBBLY")
+        elif key == K_3:
+            self._activate_hack("MOON")
+        elif key == K_4:
+            self._activate_hack("TURBO")
+        elif key == K_5:
+            self._activate_hack("MAGNET")
+        elif key == K_6:
+            self._activate_hack("NO_BAIL")
+        elif key == K_7:
+            self._activate_hack("STORM")
+        elif key == K_8:
+            self._activate_hack("PARTY")
         elif key in (K_x, K_BACKSPACE):
             sx, sy, sz, syaw = self.park.SPAWN_POSE
             self.board.x, self.board.y, self.board.z, self.board.yaw = sx, sy, sz, syaw
@@ -739,7 +886,7 @@ class PlasticBoardGame:
             f = self.font_md if bid not in ("CAM", "MUTE") else self.font_sm
             draw_outlined_text(self.canvas, f, txt, (255, 255, 255), (18, 22, 30), center=rect.center, offset=2)
 
-        foot = self.font_xs.render("2-Finger Touchgrind OR 1-Finger Drag+Flick OR WASD + Space/Q/E/R", True, (205, 215, 230))
+        foot = self.font_xs.render(f"{GAME_BUILD_TAG}  |  2-Finger Touchgrind OR 1-Finger Drag+Flick OR WASD + Space", True, (205, 215, 230))
         self.canvas.blit(foot, foot.get_rect(center=(cx, self.canvas_h - 56)))
 
     def _draw_howto(self):
@@ -763,18 +910,19 @@ class PlasticBoardGame:
             ("Drag anywhere to push & steer toward your finger", (235, 240, 248)),
             ("Swipe up fast to Ollie, left/right in air to Kickflip", (235, 240, 248)),
             ("Tap [LEFTY] (or F) for 1.5x Even Leftier stance bonus!", (255, 224, 110)),
+            ("Tap [HACKS] (or B / 1-8) for Bikini Drop, Bubbly & Cheats!", (255, 132, 206)),
             ("", (0, 0, 0)),
             ("KEYBOARD (Desktop)", (145, 255, 195)),
             ("WASD / Arrows: Carve & Push   |   Space: Charge & Ollie", (235, 240, 248)),
             ("Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   Shift: Manual", (235, 240, 248)),
-            ("C: Cycle Camera   F: Lefty Stance   X: Reset", (235, 240, 248)),
+            ("C: Camera   F: Lefty   H: Hacks   X: Reset", (235, 240, 248)),
         ]
-        y = 248
+        y = 236
         for txt, col in lines:
             if txt:
                 s = self.font_sm.render(txt, True, col)
                 self.canvas.blit(s, s.get_rect(center=(cx, y)))
-            y += 48
+            y += 45
 
         hov = self.howto_back_rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
         draw_glass_rect(self.canvas, self.howto_back_rect, (214, 68, 62), border_radius=22, is_hovered=hov)
@@ -787,6 +935,9 @@ class PlasticBoardGame:
         draw_outlined_text(self.canvas, self.font_lg, f"{self.board.total_score:,}", (255, 232, 108), (12, 16, 24), topleft=(42, 34), offset=2)
         if self.board.lefty_stance:
             draw_outlined_text(self.canvas, self.font_xs, "LEFTY 1.5x", (255, 198, 68), (12, 16, 24), midright=(396, 52), offset=1)
+        if self.board.has_active_cheats():
+            cheat_tag = "HACK 3X" if self.board.cheat_no_bail else "HACKED"
+            draw_outlined_text(self.canvas, self.font_xs, cheat_tag, (255, 118, 206), (12, 16, 24), midright=(396, 76), offset=1)
 
         if self.game_mode == "SNAKE":
             tcol = (255, 92, 92) if self.heat_time < 15.0 else (78, 232, 255)
@@ -828,11 +979,14 @@ class PlasticBoardGame:
             elif bid == "MUTE":
                 label = "MUTE" if self.audio.muted else "SFX"
                 col = (168, 64, 64, 210) if self.audio.muted else (48, 138, 98, 210)
+            elif bid == "HACKS":
+                label = "HACKS:ON" if self.board.has_active_cheats() else "HACKS & SURPRISES"
+                col = (196, 48, 142, 230) if self.board.has_active_cheats() else (122, 52, 152, 210)
             draw_glass_rect(self.canvas, rect, col, border_radius=14, is_hovered=hov)
             draw_outlined_text(self.canvas, self.font_xs, label, (255, 255, 255), (16, 20, 28), center=rect.center, offset=1)
 
         # Live Combo / Trick Banner (auto-fits width cleanly!)
-        banner_y = 224 if self.game_mode != "CHALLENGE" else 376
+        banner_y = 260 if self.game_mode != "CHALLENGE" else 376
         if self.board.combo_score > 0:
             chain_txt = " + ".join(self.board.combo_tricks[-2:])
             if len(self.board.combo_tricks) > 2:
@@ -881,6 +1035,38 @@ class PlasticBoardGame:
             draw_glass_rect(self.canvas, rect, col, border_radius=20, is_hovered=hov)
             draw_outlined_text(self.canvas, self.font_md, txt, (255, 255, 255), (14, 18, 24), center=rect.center, offset=2)
 
+    def _draw_hacks_modal(self):
+        dim = pygame.Surface((self.canvas_w, self.canvas_h), pygame.SRCALPHA)
+        dim.fill((8, 12, 20, 182))
+        self.canvas.blit(dim, (0, 0))
+
+        cx, cy = self.canvas_w // 2, self.canvas_h // 2
+        box = pygame.Rect(88, cy - 390, self.canvas_w - 176, 760)
+        draw_glass_rect(self.canvas, box, (24, 28, 46, 238), border_radius=28, dark_mode=True)
+        draw_outlined_text(self.canvas, self.font_lg, "SURPRISES & HACKS", (255, 132, 210), (12, 16, 24), center=(cx, cy - 320), offset=3)
+
+        sub = self.font_xs.render("Leftier's Bar Drinks, Bikini Drop & Physics Cheats (Beta 3 SE)", True, (215, 224, 242))
+        self.canvas.blit(sub, sub.get_rect(center=(cx, cy - 252)))
+
+        toggles = {
+            "MOON": ("MOON GRAV", self.board.cheat_moon_grav),
+            "TURBO": ("TURBO SHED", self.board.cheat_turbo),
+            "MAGNET": ("MAGNET RAIL", self.board.cheat_magnet_rails),
+            "NO_BAIL": ("ZERO BAIL 3X", self.board.cheat_no_bail),
+        }
+        for bid, label, col, rect in self.hacks_buttons:
+            hov = rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
+            txt = label
+            draw_col = col
+            active = False
+            if bid in toggles:
+                short_lbl, active = toggles[bid]
+                txt = f"{short_lbl}: {'ON' if active else 'OFF'}"
+                draw_col = (col[0], col[1], col[2], 240) if active else (58, 66, 86, 205)
+            draw_glass_rect(self.canvas, rect, draw_col, border_radius=18, is_hovered=(hov or active))
+            f = self.font_sm if self.font_sm.size(txt)[0] <= rect.width - 20 else self.font_xs
+            draw_outlined_text(self.canvas, f, txt, (255, 255, 255), (14, 18, 24), center=rect.center, offset=2)
+
     def _render_frame(self):
         if self.app_state == "MENU":
             self._draw_menu()
@@ -905,6 +1091,8 @@ class PlasticBoardGame:
                     (f"Score: {self.board.total_score:,}   |   Best Combo: {self.board.best_combo:,}", (225, 232, 244)),
                 ]
                 self._draw_overlay_modal("PAUSED", (255, 224, 96), stats, self.pause_buttons)
+            elif self.app_state == "HACKS":
+                self._draw_hacks_modal()
             elif self.app_state == "HEAT_OVER":
                 done_n = sum(1 for v in self.board.objectives.values() if v)
                 total_goals = len(self.park.OBJECTIVES_SPEC)

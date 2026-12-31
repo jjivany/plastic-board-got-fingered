@@ -2,8 +2,9 @@
 
 A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding game built around tongue-in-cheek DIY household skateparks.
 
-- **Beta 3 APK (`v0.3.0-beta3` — Levels 1, 2 & 3)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
+- **Beta 3 SE APK (`v0.3.2-beta3-se` — Levels 1, 2 & 3 + Leftier's Bar Surprises & Hacks)**: [plasticboard_latest.apk](plasticboard_latest.apk) • [GitHub Releases](https://github.com/jjivany/plastic-board-got-fingered/releases)
 - **Play Online (GitHub Pages)**: https://jjivany.github.io/plastic-board-got-fingered/
+- **itch.io Page**: https://jayjayivanygmailcom.itch.io/plastic-board-got-fingered
 - **Source Repository**: https://github.com/jjivany/plastic-board-got-fingered
 
 ## Levels
@@ -21,6 +22,8 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch sports fingerboarding 
 - **Red Cap Stall**: Wallride atop the top-left red-capped lubricant spray can.
 - **Back-Pocket Snaker**: Grind or gap the protruding **chrome box-end wrench** off the plywood workbench edge while avoiding the sticky bar spill mat.
 - **Even Leftier Stance (`[LEFTY]` / `F`)**: Toggle Left-Handed / Southpaw stance for a **1.5x** point multiplier on every trick!
+- **Beta 3 SE Surprises & Bar Props**: Pop the emerald **Sparkling Wine (`BUBBLY`)** bottle for a champagne fizz jet boost, bump and bridge-grind the twin **IPA Tallboy Cans (`HOP-SLAM` & `LEFTY HAZY`)**, clink the **Keith's-style Pale Ale** bottle & popped gold crown cap, and hit the **Falling 3D Bikini Top** (drops automatically ~14s in or via HUD/hotkey) for `"SECOND BASE BOING!"` cushion bounces and grindable halter straps!
+- **Surprises & Hacks Menu (`[HACKS]` / `H`, `B`, `1`–`8`)**: Open the touch-friendly **HACKS** overlay (HUD top-right or Pause menu) for instant bar surprises (`DROP BIKINI TOP`, `POP SPARKLING WINE`, `SHED PARTY BOMB!`, `TRICK STORM! +2500`) and persistent cheats (`MOON GRAV`, `TURBO SHED`, `MAGNET RAIL`, `ZERO BAIL 3X`).
 
 ### Level 3: "Down the Glass Shaft"
 - **Rubbing the Rubber**: Lock into long downhill boardslides on the black rubber escalator handrails across Flight 1 or Flight 2.
