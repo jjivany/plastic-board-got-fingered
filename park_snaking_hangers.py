@@ -5,7 +5,7 @@ Closely models every physical detail of the DIY fingerboarding tray mockup:
 - 24-pack cardboard tray with packing tape & 'Bird-Beak' coloring page floor
 - Top-left Red Canister with tan lid smear
 - Mid-left translucent Tape Roll
-- Center LEGO Twin-Prop Airplane with spinning propellers & tan gear wheel
+- Center Brick-Built Twin-Prop Airplane with spinning propellers & tan gear wheel
 - Mid-right Popsicle-Stick Flame Grind Rail
 - Bottom-center/right 'Ramp for finger boarding' 15-slat popsicle double ramp
 - Bottom-left protruding White Plastic Clothes Hanger
@@ -52,7 +52,7 @@ def make_box_faces(cx, cy, cz, sx, sy, sz, color, yaw=0.0, top_color=None, skip_
     return faces
 
 
-def make_cylinder_faces(cx, cy, z0, z1, radius, sides, side_color, top_color, label_band=None):
+def make_cylinder_faces(cx, cy, z0, z1, radius, sides, side_color, top_color, label_band=None, shade=True):
     """Build 3D cylinder side quads and top cap polygon."""
     faces = []
     ring_bot = []
@@ -68,13 +68,144 @@ def make_cylinder_faces(cx, cy, z0, z1, radius, sides, side_color, top_color, la
         j = (i + 1) % sides
         if label_band is not None:
             zb0, zb1, bcol = label_band
-            faces.append(([ring_bot[i], ring_bot[j], (ring_bot[j][0], ring_bot[j][1], zb0), (ring_bot[i][0], ring_bot[i][1], zb0)], side_color, True))
-            faces.append(([(ring_bot[i][0], ring_bot[i][1], zb0), (ring_bot[j][0], ring_bot[j][1], zb0), (ring_bot[j][0], ring_bot[j][1], zb1), (ring_bot[i][0], ring_bot[i][1], zb1)], bcol, True))
-            faces.append(([(ring_bot[i][0], ring_bot[i][1], zb1), (ring_bot[j][0], ring_bot[j][1], zb1), ring_top[j], ring_top[i]], side_color, True))
+            faces.append(([ring_bot[i], ring_bot[j], (ring_bot[j][0], ring_bot[j][1], zb0), (ring_bot[i][0], ring_bot[i][1], zb0)], side_color, shade))
+            faces.append(([(ring_bot[i][0], ring_bot[i][1], zb0), (ring_bot[j][0], ring_bot[j][1], zb0), (ring_bot[j][0], ring_bot[j][1], zb1), (ring_bot[i][0], ring_bot[i][1], zb1)], bcol, shade))
+            faces.append(([(ring_bot[i][0], ring_bot[i][1], zb1), (ring_bot[j][0], ring_bot[j][1], zb1), ring_top[j], ring_top[i]], side_color, shade))
         else:
-            faces.append(([ring_bot[i], ring_bot[j], ring_top[j], ring_top[i]], side_color, True))
+            faces.append(([ring_bot[i], ring_bot[j], ring_top[j], ring_top[i]], side_color, shade))
 
-    faces.append((ring_top, top_color, True))
+    faces.append((ring_top, top_color, shade))
+    return faces
+
+
+def make_torus_faces(cx, cy, cz, major_r, minor_r, segs=16, ring_segs=8, color=(248, 86, 174), shade="gloss"):
+    """Build high-poly 3D torus ring (pool float, dune tube, or neon halo)."""
+    faces = []
+    for i in range(segs):
+        u0 = (2.0 * math.pi * i) / segs
+        u1 = (2.0 * math.pi * (i + 1)) / segs
+        cu0, su0 = math.cos(u0), math.sin(u0)
+        cu1, su1 = math.cos(u1), math.sin(u1)
+        for j in range(ring_segs):
+            v0 = (2.0 * math.pi * j) / ring_segs
+            v1 = (2.0 * math.pi * (j + 1)) / ring_segs
+            if math.sin((v0 + v1) * 0.5) < -0.55:
+                continue
+            def pt(cu, su, v):
+                rr = major_r + minor_r * math.cos(v)
+                return (cx + cu * rr, cy + su * rr, cz + minor_r * math.sin(v))
+            faces.append(([pt(cu0, su0, v0), pt(cu1, su1, v0), pt(cu1, su1, v1), pt(cu0, su0, v1)], color, shade))
+    return faces
+
+
+def make_sphere_faces(cx, cy, cz, radius, u_segs=12, v_segs=6, color=(236, 240, 248), shade="gloss", alt_color=None):
+    """Build high-poly lat-long 3D sphere or dome (disco balls, palm coconuts, balloons)."""
+    faces = []
+    for iv in range(v_segs):
+        phi0 = -0.5 * math.pi + math.pi * iv / v_segs
+        phi1 = -0.5 * math.pi + math.pi * (iv + 1) / v_segs
+        cp0, sp0 = math.cos(phi0), math.sin(phi0)
+        cp1, sp1 = math.cos(phi1), math.sin(phi1)
+        for iu in range(u_segs):
+            th0 = 2.0 * math.pi * iu / u_segs
+            th1 = 2.0 * math.pi * (iu + 1) / u_segs
+            p00 = (cx + radius * cp0 * math.cos(th0), cy + radius * cp0 * math.sin(th0), cz + radius * sp0)
+            p10 = (cx + radius * cp0 * math.cos(th1), cy + radius * cp0 * math.sin(th1), cz + radius * sp0)
+            p11 = (cx + radius * cp1 * math.cos(th1), cy + radius * cp1 * math.sin(th1), cz + radius * sp1)
+            p01 = (cx + radius * cp1 * math.cos(th0), cy + radius * cp1 * math.sin(th0), cz + radius * sp1)
+            col = alt_color if (alt_color is not None and (iu + iv) % 2 == 1) else color
+            faces.append(([p00, p10, p11, p01], col, shade))
+    return faces
+
+
+def build_sculpted_bikini_faces(
+    cx,
+    cy,
+    cz,
+    scale=1.0,
+    tilt_z=0.0,
+    main_c=(246, 58, 148),
+    shade_c=(186, 32, 102),
+    trim_c=(255, 224, 96),
+    include_bottoms=False,
+):
+    """Build high-poly velvety domed bikini top (curved cups, bow-tie, piping & straps)."""
+    faces = []
+    faces.extend(make_sphere_faces(cx, cy + 8.0 * scale, cz + 7.0 * scale, 7.5 * scale, u_segs=8, v_segs=4, color=trim_c, shade="chrome"))
+    for bow_s in (-1.0, 1.0):
+        faces.append(([
+            (cx, cy + 8.0 * scale, cz + 6.0 * scale),
+            (cx + bow_s * 16.0 * scale, cy + 2.0 * scale, cz + 11.0 * scale),
+            (cx + bow_s * 16.0 * scale, cy + 16.0 * scale, cz + 10.0 * scale),
+        ], trim_c, "velvet"))
+
+    u_n = 6
+    rx = 39.0 * scale
+    ry = 34.0 * scale
+    height = 24.0 * scale
+    for side in (-1.0, 1.0):
+        ccx = cx + side * 48.0 * scale
+        ccy = cy + 6.0 * scale
+        zr = cz + side * tilt_z * 0.45
+
+        def cup_pt(u_t, v_t):
+            ang = 0.25 + u_t * (math.pi * 1.15)
+            rad_mul = math.sin(v_t * math.pi * 0.5)
+            lx = side * (-math.cos(ang)) * rx * rad_mul
+            ly = math.sin(ang) * ry * rad_mul - (1.0 - rad_mul) * 6.0 * scale
+            lz = math.cos(v_t * math.pi * 0.5) * height
+            return (ccx + lx, ccy + ly, zr + lz)
+
+        apex = cup_pt(0.5, 0.0)
+        for iu in range(u_n):
+            u0 = iu / u_n
+            u1 = (iu + 1) / u_n
+            p_m0 = cup_pt(u0, 0.55)
+            p_m1 = cup_pt(u1, 0.55)
+            p_b0 = cup_pt(u0, 1.0)
+            p_b1 = cup_pt(u1, 1.0)
+            col_top = shade_c if iu % 2 else main_c
+            faces.append(([apex, p_m0, p_m1], col_top, "velvet"))
+            faces.append(([p_m0, p_b0, p_b1, p_m1], main_c if iu != u_n - 1 else shade_c, "velvet"))
+            if iu in (0, 2, 4):
+                p_r0 = (p_b0[0], p_b0[1], p_b0[2] - 2.5 * scale)
+                p_r1 = (p_b1[0], p_b1[1], p_b1[2] - 2.5 * scale)
+                faces.append(([p_b0, p_r0, p_r1, p_b1], trim_c, "gloss"))
+
+        h0 = (ccx - side * 4.0 * scale, ccy - 28.0 * scale, zr + 10.0 * scale)
+        h1 = (ccx + side * 12.0 * scale, ccy - 72.0 * scale, zr + 7.0 * scale)
+        h2 = (ccx + side * 26.0 * scale, ccy - 118.0 * scale, zr + 3.0 * scale)
+        for pa, pb in ((h0, h1), (h1, h2)):
+            faces.append(([
+                (pa[0] - 4.0 * scale, pa[1], pa[2]),
+                (pa[0] + 4.0 * scale, pa[1], pa[2]),
+                (pb[0] + 4.0 * scale, pb[1], pb[2]),
+                (pb[0] - 4.0 * scale, pb[1], pb[2]),
+            ], shade_c, "velvet"))
+        faces.append(([
+            (ccx + side * 36.0 * scale, ccy + 16.0 * scale, zr + 2.0 * scale),
+            (ccx + side * 36.0 * scale, ccy + 24.0 * scale, zr + 2.0 * scale),
+            (ccx + side * 106.0 * scale, ccy + 34.0 * scale, zr - 3.0 * scale),
+            (ccx + side * 106.0 * scale, ccy + 26.0 * scale, zr - 3.0 * scale),
+        ], shade_c, "velvet"))
+        faces.extend(make_sphere_faces(ccx + side * 106.0 * scale, ccy + 30.0 * scale, zr - 2.0 * scale, 4.5 * scale, u_segs=6, v_segs=3, color=trim_c, shade="chrome"))
+
+    if include_bottoms:
+        by = cy + 92.0 * scale
+        bz = cz + 2.0 * scale
+        faces.append(([
+            (cx - 46.0 * scale, by - 16.0 * scale, bz),
+            (cx + 46.0 * scale, by - 16.0 * scale, bz),
+            (cx + 12.0 * scale, by + 34.0 * scale, bz),
+            (cx - 12.0 * scale, by + 34.0 * scale, bz),
+        ], main_c, "velvet"))
+        for s_hip in (-1.0, 1.0):
+            faces.append(([
+                (cx + s_hip * 46.0 * scale, by - 16.0 * scale, bz),
+                (cx + s_hip * 68.0 * scale, by - 10.0 * scale, bz),
+                (cx + s_hip * 66.0 * scale, by - 4.0 * scale, bz),
+                (cx + s_hip * 42.0 * scale, by - 10.0 * scale, bz),
+            ], trim_c, "gloss"))
     return faces
 
 
@@ -101,7 +232,7 @@ class SnakingHangersPark:
     SPAWN_POSE = (-135.0, 285.0, 1.0, -math.pi * 0.48)
 
     OBJECTIVES_SPEC = [
-        ("hangar_gap", "Hangar Gap (Over LEGO Plane)"),
+        ("hangar_gap", "Hangar Gap (Over Brick Plane)"),
         ("red_lid", "Red Lid Drop (Land on Canister)"),
         ("flame_rail", "Flame Stick 50-50 (Right Rail)"),
         ("ramp_air", "Glue-Seam Air (Popsicle Ramp)"),
@@ -216,9 +347,9 @@ class SnakingHangersPark:
                 bonus=350,
                 obj_key="hanger_snake",
             ),
-            # Left & Right LEGO wing spars
-            self._plane_rail("LEGO Wing Rail", (-108.0, -28.0, 44.0), (108.0, -28.0, 44.0), bonus=380),
-            self._plane_rail("LEGO Tail Boom", (0.0, -10.0, 38.0), (0.0, 102.0, 42.0), bonus=350),
+            # Left & Right Brick Plane wing spars
+            self._plane_rail("Brick Wing Rail", (-108.0, -28.0, 44.0), (108.0, -28.0, 44.0), bonus=380),
+            self._plane_rail("Brick Tail Boom", (0.0, -10.0, 38.0), (0.0, 102.0, 42.0), bonus=350),
             # Cardboard tray side lips
             GrindRail("Left Tray Coping", (-self.TRAY_HALF_W, -440.0, self.WALL_H), (-self.TRAY_HALF_W, 440.0, self.WALL_H), radius=14.0, material="cardboard", bonus=200),
             GrindRail("Right Tray Coping", (self.TRAY_HALF_W, -440.0, self.WALL_H), (self.TRAY_HALF_W, 440.0, self.WALL_H), radius=14.0, material="cardboard", bonus=200),
@@ -450,14 +581,14 @@ class SnakingHangersPark:
             {"text": "for", "pos": (92.0, 326.0, self.ramp_height_at_y(326.0) + 1.8), "dir": (-1.0, 0.0, 0.0), "color": (196, 36, 36), "size": 19, "upside_down": True},
             {"text": "finger boarding", "pos": (94.0, 300.0, self.ramp_height_at_y(300.0) + 1.8), "dir": (-1.0, 0.0, 0.0), "color": (196, 36, 36), "size": 20, "upside_down": True},
             # Bird-beak coloring page caption
-            {"text": "supercoloring.com/masks", "pos": (16.0, 20.0, 1.5), "dir": (1.0, 0.0, 0.0), "color": (110, 115, 125), "size": 14, "upside_down": False},
+            {"text": "BIRD MASK SHEET", "pos": (16.0, 20.0, 1.5), "dir": (1.0, 0.0, 0.0), "color": (110, 115, 125), "size": 14, "upside_down": False},
             # Cardboard 24-pack tray text along outer rims
             {"text": "24 PACK 591 mL", "pos": (-350.0, 220.0, self.WALL_H + 1.0), "dir": (0.0, 1.0, 0.0), "color": (215, 220, 228), "size": 15, "upside_down": False},
             {"text": "LA MOITIE DU SUCRE", "pos": (350.0, 110.0, self.WALL_H + 1.0), "dir": (0.0, -1.0, 0.0), "color": (40, 44, 52), "size": 14, "upside_down": False},
         ]
 
     def dynamic_plane_faces(self, t_sec):
-        """Return animated 3D faces for the central LEGO Twin-Prop Airplane."""
+        """Return animated 3D faces for the central Brick-Built Twin-Prop Airplane."""
         px, py = self.PLANE_POS
         yaw = self.PLANE_YAW + math.sin(t_sec * 16.0) * 0.05 * self.plane_wobble
         faces = []
@@ -599,7 +730,7 @@ class SnakingHangersPark:
                         board.vz = max(board.vz, 130.0)
                         events.append("tape_pop")
 
-        # 3. LEGO Twin-Prop Airplane fuselage/wing check
+        # 3. Brick-Built Twin-Prop Airplane fuselage/wing check
         px, py = self.PLANE_POS
         lx, ly = rot_z(board.x - px, board.y - py, -self.PLANE_YAW)
         in_plane_footprint = (abs(lx) < 108.0 and abs(ly) < 75.0) or (abs(lx) < 34.0 and -90.0 <= ly <= 105.0)
@@ -610,7 +741,7 @@ class SnakingHangersPark:
                     self.prop_spin_boost = 1.6
                     events.append("hangar_gap")
             elif board.z < 28.0 and not board.grinding:
-                # Low impact with LEGO body -> gentle rebound & prop wobble
+                # Low impact with plastic plane body -> gentle rebound & prop wobble
                 d_center = math.hypot(board.x - px, board.y - py)
                 if d_center > 0.001:
                     nx, ny = (board.x - px) / d_center, (board.y - py) / d_center

@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plastic-board-got-fingered"
-version = "0.4.0"
-description = "Ultra Special Edition: A 3D touch-sports fingerboarding game built around DIY household skateparks, with optional Red(L)/Green(R) Stereoscopic 3D mode. Always GPLv3 — free as in freedom and free as in beer."
+version = "0.5.0"
+description = "Version 5.0 (Tool Dude Cyber Lounge): A 3D fingerboarding parody with 6 skateparks (including a 7x9 Custom Park Builder + IRC sharing), 5-Stop Story Career Tour, 4-Skater Curling Rock Battle with House Ring, Ghost Runs & Replay Theatre, Revert + Lip Axle Stalls, dynamic level audio, B.O.A.R.D. Duels, JSON Board Designer, universal SDL gamepads, and toggleable Red(L)/Green(R) 3D. Always GPLv3."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
-keywords = ["pygame", "fingerboarding", "touchgrind", "skateboarding", "game", "3d"]
+keywords = ["pygame", "fingerboarding", "skateboarding", "arcade", "game", "3d"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: End Users/Desktop",
@@ -30,7 +30,6 @@ PlayOnline = "https://jjivany.github.io/plastic-board-got-fingered/"
 
 [project.scripts]
 plasticboard = "plastic_board_got_fingered:cli_main"
-plasticboard-ultra = "plastic_board_got_fingered:cli_ultra"
 plastic-board-got-fingered = "plastic_board_got_fingered:cli_main"
 
 [tool.setuptools.package-dir]

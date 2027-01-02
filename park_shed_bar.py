@@ -14,7 +14,14 @@ Models the backyard-shed workbench DIY fingerboard mockup:
 
 import math
 
-from park_snaking_hangers import GrindRail, make_box_faces, make_cylinder_faces, rot_z
+from park_snaking_hangers import (
+    GrindRail,
+    build_sculpted_bikini_faces,
+    make_box_faces,
+    make_cylinder_faces,
+    make_sphere_faces,
+    rot_z,
+)
 
 
 class ShedBarPark:
@@ -80,7 +87,7 @@ class ShedBarPark:
     WRENCH_A = (-205.0, 305.0, 26.0)
     WRENCH_B = (-390.0, 495.0, 48.0)
 
-    # Shed party surprises & props (IPA tallboys, sparkling wine, Keith's bottle & cap, bikini drop)
+    # Shed party surprises & props (Red & Green IPA cans/bottles, sparkling wine, bikini drop)
     IPA_POS_A = (-66.0, -352.0)
     IPA_POS_B = (62.0, -352.0)
     IPA_R = 30.0
@@ -90,7 +97,7 @@ class ShedBarPark:
     BUBBLY_R = 32.0
     BUBBLY_H = 128.0
 
-    KEITH_POS = (284.0, 292.0)
+    KEITH_POS = (284.0, 292.0)  # Red IPA bottle position
     KEITH_R = 28.0
     KEITH_H = 112.0
     CAP_POS = (224.0, 392.0)
@@ -384,7 +391,7 @@ class ShedBarPark:
             make_cylinder_faces(wx_b, wy_b, self.BUBBLY_H - 28.0, self.BUBBLY_H, 14.0, 10, (224, 184, 58), (246, 214, 96))
         )
 
-        # 10c. Bottom-Right Keith's-Style Pale Ale Bottle + Popped Gold Crown Cap on tray
+        # 10c. Bottom-Right Red IPA Bottle + Popped Gold Crown Cap on tray
         kx, ky = self.KEITH_POS
         self.static_3d_faces.extend(
             make_cylinder_faces(kx, ky, 0.0, self.KEITH_H - 42.0, self.KEITH_R, 12, (104, 56, 22), (138, 76, 30), label_band=(20.0, 56.0, (198, 36, 42)))
@@ -400,7 +407,7 @@ class ShedBarPark:
         self.static_3d_faces.extend(
             make_cylinder_faces(kx, ky, self.KEITH_H - 3.0, self.KEITH_H + 3.0, 14.0, 10, (214, 174, 56), (242, 204, 84))
         )
-        # Flat popped gold bottle cap lying beside Keith's bottle
+        # Flat popped gold bottle cap lying beside Red IPA bottle
         cx_p, cy_p = self.CAP_POS
         self.static_3d_faces.extend(make_cylinder_faces(cx_p, cy_p, 0.6, 5.2, 16.0, 12, (206, 166, 52), (242, 206, 88)))
 
@@ -410,7 +417,7 @@ class ShedBarPark:
             {"text": "Shed Bar", "pos": (86.0, 316.0, self.ramp_height_at_y(316.0) + 1.8), "dir": (-1.0, 0.0, 0.0), "color": (16, 18, 24), "size": 26, "upside_down": True},
             {"text": "TOOL BARGAINS", "pos": (12.0, -350.0, 1.5), "dir": (1.0, 0.0, 0.0), "color": (92, 86, 78), "size": 15, "upside_down": False},
             {"text": "BUBBLY", "pos": (wx_b, wy_b + 36.0, 52.0), "dir": None, "color": (246, 224, 120), "size": 15},
-            {"text": "KEITH'S", "pos": (kx, ky + 34.0, 44.0), "dir": None, "color": (244, 214, 178), "size": 15},
+            {"text": "RED IPA", "pos": (kx, ky + 34.0, 44.0), "dir": None, "color": (244, 214, 178), "size": 15},
         ]
 
     def reset_surprises(self):
@@ -480,10 +487,10 @@ class ShedBarPark:
         """Render animated Twin IPA cans, Sparkling Wine cork/foam spray, and falling Bikini Top."""
         faces = []
 
-        # 1. Twin Craft IPA Tallboy Cans (wobble playfully when bumped or hacked!)
+        # 1. Red & Green Craft IPA Tallboy Cans (wobble playfully when bumped!)
         ipa_specs = (
-            (self.IPA_POS_A, (232, 112, 38), (58, 178, 86), 0.0),
-            (self.IPA_POS_B, (134, 58, 196), (242, 202, 56), 1.4),
+            (self.IPA_POS_A, (198, 42, 52), (242, 202, 56), 0.0),
+            (self.IPA_POS_B, (46, 168, 72), (242, 202, 56), 1.4),
         )
         for (ix, iy), body_col, band_col, phase in ipa_specs:
             wob = math.sin(t_sec * 18.0 + phase) * self.ipa_wobble * 6.0
@@ -515,7 +522,7 @@ class ShedBarPark:
                     b_col = (255, 246, 206) if b_i % 2 == 0 else (246, 222, 138)
                     faces.extend(make_box_faces(bx + math.cos(ang) * rad, by + math.sin(ang) * rad, pz, b_sz, b_sz, b_sz, b_col, yaw=ang))
 
-        # 3. Nice Falling / Draped 3D Bikini Top!
+        # 3. Sculpted Sexy Falling / Draped 3D Bikini Top (velvet & gold trim)!
         if self.bikini_active:
             bx0, by0 = self.BIKINI_POS
             falling = self.bikini_z > self.BIKINI_REST_Z + 2.0
@@ -527,35 +534,28 @@ class ShedBarPark:
             cz = self.bikini_z
 
             palettes = (
-                ((244, 72, 132), (196, 42, 98), (252, 238, 246)),    # Coral Hot Pink + Cream Dots
-                ((38, 198, 232), (22, 142, 178), (255, 224, 78)),     # Malibu Cyan + Sunburst Yellow
-                ((246, 174, 52), (194, 124, 28), (242, 68, 126)),     # Golden Sun + Coral Trim
+                ((246, 56, 138), (188, 34, 98), (255, 224, 96)),      # Hot Pink Satin + Gold Hardware
+                ((36, 206, 236), (20, 138, 176), (255, 86, 178)),     # Miami Cyan + Flamingo Ruffle
+                ((236, 42, 68), (168, 22, 42), (255, 240, 224)),      # Crimson Velvet + Lace Cream
             )
             main_c, shade_c, accent_c = palettes[self.bikini_style % len(palettes)]
 
-            # Projected ground shadow hint while parachuting down
             if falling:
                 faces.append(([(cx - 64.0, cy - 34.0, 2.5), (cx + 64.0, cy - 34.0, 2.5), (cx + 64.0, cy + 34.0, 2.5), (cx - 64.0, cy + 34.0, 2.5)], (36, 26, 30), False))
 
-            # Center knot & strap bridge
-            faces.extend(make_box_faces(cx, cy + 8.0, cz + 4.0, 28.0, 14.0, 10.0, accent_c, top_color=main_c))
-            # Left & Right Sculpted Padded Triangle Cups (4 shaded facet quads each!)
-            for side in (-1.0, 1.0):
-                cup_cx = cx + side * 52.0
-                cup_cy = cy + 6.0
-                z_rim = cz + side * tilt_z * 0.45
-                apex = (cup_cx, cup_cy - 6.0, z_rim + 20.0)
-                p_in = (cup_cx - side * 38.0, cup_cy + 28.0, z_rim + 2.0)
-                p_out = (cup_cx + side * 42.0, cup_cy + 26.0, z_rim - 2.0)
-                p_top = (cup_cx + side * 4.0, cup_cy - 44.0, z_rim + 8.0)
-                faces.append(([p_in, p_out, apex], main_c, True))
-                faces.append(([p_out, p_top, apex], shade_c, True))
-                faces.append(([p_top, p_in, apex], main_c, True))
-                # Playful polka-dot / star accent patch near cup peak
-                faces.extend(make_box_faces(cup_cx + side * 6.0, cup_cy + 4.0, z_rim + 15.0, 14.0, 14.0, 5.0, accent_c, yaw=side * 0.25))
-                # Halter neck tie strap sweeping forward toward top bar & side back tie!
-                faces.extend(make_box_faces(cup_cx + side * 24.0, cup_cy - 84.0, z_rim + 2.0, 10.0, 96.0, 4.0, shade_c, yaw=-side * 0.44, top_color=main_c))
-                faces.extend(make_box_faces(cup_cx + side * 78.0, cup_cy + 24.0, z_rim - 4.0, 72.0, 9.0, 4.0, shade_c, yaw=side * 0.22, top_color=accent_c))
+            faces.extend(
+                build_sculpted_bikini_faces(
+                    cx,
+                    cy,
+                    cz,
+                    scale=1.0,
+                    tilt_z=tilt_z,
+                    main_c=main_c,
+                    shade_c=shade_c,
+                    trim_c=accent_c,
+                    include_bottoms=False,
+                )
+            )
 
         return faces
 
@@ -580,7 +580,7 @@ class ShedBarPark:
                 if math.hypot(x - (bx + side * 52.0), y - (by + 4.0)) <= 42.0 and z >= self.bikini_z - 4.0:
                     return self.bikini_z + 18.0, 0.0, 0.0, 1.0, "bikini_cup"
 
-        # 1c. Sparkling wine gold foil crown & Keith's cap top & Twin IPA lids
+        # 1c. Sparkling wine gold foil crown & Red IPA bottle cap top & Twin IPA lids
         bx_w, by_w = self.BUBBLY_POS
         if math.hypot(x - bx_w, y - by_w) <= self.BUBBLY_R and z >= self.BUBBLY_H - 18.0:
             return self.BUBBLY_H, 0.0, 0.0, 1.0, "tape"
@@ -691,7 +691,7 @@ class ShedBarPark:
                             board.vz = max(board.vz, 130.0)
                             events.append("ipa_bump")
 
-        # 1d. Keith's-Style Amber Bottle & Popped Gold Crown Cap Spinner
+        # 1d. Red IPA Bottle & Popped Gold Crown Cap Spinner
         kx, ky = self.KEITH_POS
         d_kei = math.hypot(board.x - kx, board.y - ky)
         if board.z < self.KEITH_H - 10.0:

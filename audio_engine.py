@@ -102,9 +102,13 @@ class FingerboardAudioEngine:
         self.snd_click = None
         self.snd_cork = None
         self.snd_glass = None
+        self.snd_rock_hit = None
+        self.snd_revert = None
+        self.snd_trophy = None
         self.snd_music = None
 
         self._music_playing = False
+        self._music_vibe_vol = 0.30
         self._load_or_synthesize()
 
     @classmethod
@@ -126,6 +130,9 @@ class FingerboardAudioEngine:
             "snd_click": cls._synth_click,
             "snd_cork": cls._synth_cork,
             "snd_glass": cls._synth_glass,
+            "snd_rock_hit": cls._synth_rock_hit,
+            "snd_revert": cls._synth_revert,
+            "snd_trophy": cls._synth_trophy,
             "theme": cls._synth_theme,
         }
 
@@ -208,6 +215,15 @@ class FingerboardAudioEngine:
         self.ch_roll.set_volume(self._vol(0.45 * max(0.0, min(1.0, roll_intensity))))
         self.ch_grind.set_volume(self._vol(0.62 * max(0.0, min(1.0, grind_intensity))))
 
+    def set_audio_vibe(self, level_id="", game_mode=""):
+        """Adapt music presence dynamically per skatepark & mode."""
+        if game_mode in ("ENDLESS_RUN", "MK_BATTLE", "CAREER"):
+            self._music_vibe_vol = 0.36
+        elif level_id in ("indoor_lounge", "beach_sandbox"):
+            self._music_vibe_vol = 0.33
+        else:
+            self._music_vibe_vol = 0.27
+
     def update_music(self, should_play):
         if not self.sfx_on:
             return
@@ -219,7 +235,7 @@ class FingerboardAudioEngine:
             ):
                 self.ch_music.play(self.snd_music, loops=-1)
                 self._music_playing = True
-            self.ch_music.set_volume(self._vol(0.30))
+            self.ch_music.set_volume(self._vol(self._music_vibe_vol))
         else:
             self.ch_music.set_volume(0.0)
 
@@ -267,6 +283,18 @@ class FingerboardAudioEngine:
 
     def play_glass(self):
         self._play(self.snd_glass, self.ch_sfx, 0.78)
+
+    def play_rock_hit(self):
+        snd = self.snd_rock_hit if (self.snd_rock_hit and not isinstance(self.snd_rock_hit, io.BytesIO)) else self.snd_canister
+        self._play(snd, self.ch_sfx, 0.84)
+
+    def play_revert(self):
+        snd = self.snd_revert if (self.snd_revert and not isinstance(self.snd_revert, io.BytesIO)) else self.snd_slat
+        self._play(snd, self.ch_sfx, 0.76)
+
+    def play_trophy(self):
+        snd = self.snd_trophy if (self.snd_trophy and not isinstance(self.snd_trophy, io.BytesIO)) else self.snd_trick
+        self._play(snd, self.ch_ui, 0.82)
 
     # ---- Pure-Python Procedural Sound Synthesizers ----
 
@@ -550,3 +578,47 @@ class FingerboardAudioEngine:
             samples[i] = max(-0.95, min(0.95, bass * b_env * 0.34 + lead + kick + snare + hat))
 
         return _pack_mono_to_stereo_wav_bytes(samples)
+
+    @staticmethod
+    def _synth_rock_hit():
+        """Heavy granite curling stone clack with woody skate deck body resonance."""
+        n = int(SAMPLE_RATE * 0.24)
+        samples = []
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            env = math.exp(-t * 28.0)
+            click = math.sin(2.0 * math.pi * 1120.0 * t) * math.exp(-t * 75.0) * 0.65
+            stone = math.sin(2.0 * math.pi * 290.0 * t) * 0.45 + math.sin(2.0 * math.pi * 435.0 * t) * 0.28
+            samples.append(max(-0.95, min(0.95, (click + stone * env) * 0.85)))
+        return _pack_mono_to_stereo_wav_bytes(samples)
+
+    @staticmethod
+    def _synth_revert():
+        """Crisp urethane powerslide revert screech + clean wheel bite snap."""
+        rng = random.Random(707)
+        n = int(SAMPLE_RATE * 0.22)
+        samples = []
+        prev = 0.0
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            env = math.sin(math.pi * min(1.0, t / 0.22)) * math.exp(-t * 5.0)
+            w = rng.uniform(-1.0, 1.0)
+            hp = w - prev * 0.62
+            prev = w
+            whine = math.sin(2.0 * math.pi * (820.0 - t * 900.0) * t) * 0.28
+            samples.append(max(-0.95, min(0.95, (hp * 0.45 + whine) * env * 0.82)))
+        return _pack_mono_to_stereo_wav_bytes(samples)
+
+    @staticmethod
+    def _synth_trophy():
+        """Golden 2027 synth arpeggio fanfare for Boss wins & unlocks."""
+        notes = (523.25, 659.25, 783.99, 1046.50)
+        n = int(SAMPLE_RATE * 0.46)
+        samples = [0.0] * n
+        for idx_n, freq in enumerate(notes):
+            start_i = int(idx_n * 0.075 * SAMPLE_RATE)
+            for i in range(start_i, n):
+                dt = (i - start_i) / SAMPLE_RATE
+                env = math.exp(-dt * 7.5) * min(1.0, dt / 0.008)
+                samples[i] += (math.sin(2.0 * math.pi * freq * dt) * 0.5 + math.sin(2.0 * math.pi * freq * 2.0 * dt) * 0.18) * env * 0.35
+        return _pack_mono_to_stereo_wav_bytes([max(-0.95, min(0.95, s)) for s in samples])

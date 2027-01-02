@@ -141,28 +141,39 @@ class UICache:
         pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, tw, th), border_radius=tr)
 
         content = pygame.Surface((tw, th), pygame.SRCALPHA)
-        a = base_color[3] if len(base_color) > 3 else 185
+        a = base_color[3] if len(base_color) > 3 else 205
         c = pygame.Color(int(base_color[0]), int(base_color[1]), int(base_color[2]), int(a))
-        pygame.draw.rect(content, c, (0, 0, tw, th))
+        content.fill(c)
 
+        overlay = pygame.Surface((tw, th), pygame.SRCALPHA)
         if dark_mode:
-            pygame.draw.rect(content, (0, 0, 0, 80), (0, th // 2, tw, th // 2))
-            pygame.draw.rect(content, (0, 0, 0, 140), (0, 0, tw, th))
+            overlay.fill((8, 8, 16, 115))
+            content.blit(overlay, (0, 0))
+            sh = pygame.Surface((tw, th // 2), pygame.SRCALPHA)
+            sh.fill((255, 255, 255, 16))
+            content.blit(sh, (0, 0))
         else:
-            pygame.draw.rect(content, (255, 255, 255, 55), (0, 0, tw, th // 2))
-            pygame.draw.ellipse(content, (255, 255, 255, 85), (int(tw * 0.05), int(-th * 0.2), int(tw * 0.9), int(th * 0.7)))
-            pygame.draw.rect(content, (0, 0, 0, 45), (0, th // 2, tw, th // 2))
+            top_g = pygame.Surface((tw, th // 2), pygame.SRCALPHA)
+            top_g.fill((255, 255, 255, 42))
+            content.blit(top_g, (0, 0))
+            el = pygame.Surface((tw, th), pygame.SRCALPHA)
+            pygame.draw.ellipse(el, (255, 255, 255, 68), (int(tw * 0.05), int(-th * 0.22), int(tw * 0.9), int(th * 0.72)))
+            content.blit(el, (0, 0))
+            bot_g = pygame.Surface((tw, th - th // 2), pygame.SRCALPHA)
+            bot_g.fill((0, 0, 0, 48))
+            content.blit(bot_g, (0, th // 2))
 
         if hovered:
-            pygame.draw.rect(content, (255, 255, 255, 55), (0, 0, tw, th))
+            hl = pygame.Surface((tw, th), pygame.SRCALPHA)
+            hl.fill((255, 255, 255, 46))
+            content.blit(hl, (0, 0))
 
         content.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
 
-        if hovered:
-            pygame.draw.rect(content, (255, 255, 255, 240), (0, 0, tw, th), 6, border_radius=tr)
-        else:
-            border_alpha = 55 if dark_mode else 135
-            pygame.draw.rect(content, (255, 255, 255, border_alpha), (0, 0, tw, th), 4, border_radius=tr)
+        border_col = (255, 255, 255, 240) if hovered else (255, 255, 255, 65 if dark_mode else 145)
+        b_surf = pygame.Surface((tw, th), pygame.SRCALPHA)
+        pygame.draw.rect(b_surf, border_col, (0, 0, tw, th), 6 if hovered else 4, border_radius=tr)
+        content.blit(b_surf, (0, 0))
 
         btn_surf = match_alpha_surface(pygame.transform.smoothscale(content, (w, h)))
         shadow = match_alpha_surface(shadow)

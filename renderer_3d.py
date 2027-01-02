@@ -14,7 +14,8 @@ try:
 except Exception:
     _gfxdraw = None
 
-from park_snaking_hangers import rot_z
+from board_customizer import resolve_board_palette
+from park_snaking_hangers import make_box_faces, make_cylinder_faces, make_sphere_faces, rot_z
 from ui_helpers import BASE_HEIGHT, BASE_WIDTH, IS_ANDROID, CachedFont, lerp_color, match_alpha_surface
 
 _USE_GFXDRAW = bool(IS_ANDROID and _gfxdraw is not None)
@@ -157,11 +158,11 @@ class Camera3D:
     MODES = ("DIORAMA", "CHASE", "CORNER")
 
     def __init__(self):
-        self.mode_idx = 0
-        self.pos = [0.0, 180.0, 1080.0]
-        self.target = [0.0, 20.0, 10.0]
-        self.up_hint = [0.0, -1.0, 0.0]
-        self.fov = 920.0
+        self.mode_idx = 1  # Default to CHASE cam in v5.0!
+        self.pos = [0.0, 225.0, 120.0]
+        self.target = [0.0, 20.0, 18.0]
+        self.up_hint = [0.0, 0.0, 1.0]
+        self.fov = 760.0
 
         self.right = (1.0, 0.0, 0.0)
         self.up = (0.0, -1.0, 0.0)
@@ -208,7 +209,8 @@ class Camera3D:
             # Dynamic low skate cam behind the fingerboard
             fx = math.cos(self._chase_yaw)
             fy = math.sin(self._chase_yaw)
-            des_pos = (board.x - fx * 225.0, board.y - fy * 225.0, max(55.0, board.z + 118.0))
+            cam_z = (board.z + 118.0) if is_downhill else max(55.0, board.z + 118.0)
+            des_pos = (board.x - fx * 225.0, board.y - fy * 225.0, cam_z)
             des_tgt = (board.x + fx * 110.0, board.y + fy * 110.0, board.z + 18.0)
             des_up = (0.0, 0.0, 1.0)
             des_fov = 760.0
@@ -287,9 +289,11 @@ class Camera3D:
 
 
 class ParkRenderer3D:
-    """Renders the Snaking Hangers diorama, Tech Deck, gates, shadows, and particles."""
+    """Renders the 3D skatepark diorama, fingerboard, gates, shadows, and particles."""
 
     LIGHT_DIR = _vec_norm((-0.36, -0.44, 0.82))
+    RIM_DIR = _vec_norm((0.72, 0.48, 0.42))
+    HALF_VEC = _vec_norm((-0.20, -0.10, 0.97))
 
     def __init__(self):
         self.label_font_cache = {}
@@ -361,6 +365,38 @@ class ParkRenderer3D:
         return f, qsize
 
     def _get_static_cache(self, park):
+        if hasattr(park, "build_static_geometry"):
+            key = (id(park), -1)
+            cached = self.park_cache.get(key)
+            if cached is not None:
+                return cached
+            raw = park.build_static_geometry()
+            static_base = []
+            for item in raw.get("base", ()):
+                if len(item) == 3:
+                    pts, col, do_shade = item
+                    static_base.append((pts, self._shade_color(pts, col, do_shade)))
+                else:
+                    static_base.append(item)
+            static_fg = []
+            for pts, col, do_shade in raw.get("fg", ()):
+                static_fg.append((pts, self._shade_color(pts, col, do_shade)))
+            cached = {
+                "ground": list(raw.get("ground", ())),
+                "base": static_base,
+                "fg": static_fg,
+                "floor_lines": list(raw.get("floor_lines", ())),
+                "mid_lines": list(raw.get("mid_lines", ())),
+                "decal_lines": list(raw.get("decal_lines", ())),
+                "raised_lines": list(raw.get("raised_lines", ())),
+                "decals": list(raw.get("decals", ())),
+                "lid_decals": list(raw.get("lid_decals", ())),
+                "glass": list(raw.get("glass", ())),
+            }
+            self.park_cache.clear()
+            self.park_cache[key] = cached
+            return cached
+
         key = (id(park), len(park.static_3d_faces))
         cached = self.park_cache.get(key)
         if cached is not None:
@@ -413,13 +449,45 @@ class ParkRenderer3D:
         e1 = _vec_sub(pts[1], pts[0])
         e2 = _vec_sub(pts[2], pts[0])
         n = _vec_norm(_vec_cross(e1, e2))
-        # Ensure normal faces outward/upward consistently against light
         ndotl = abs(_vec_dot(n, self.LIGHT_DIR))
-        bright = 0.56 + 0.44 * ndotl
+        rim = abs(_vec_dot(n, self.RIM_DIR))
+        hemi = 0.5 + 0.5 * abs(n[2])
+
+        if do_shade == "gloss":
+            ndoth = abs(_vec_dot(n, self.HALF_VEC))
+            spec = (ndoth ** 12) * 58.0
+            bright = 0.54 + 0.44 * ndotl + 0.10 * rim
+            return (
+                max(0, min(255, int(base_col[0] * bright + spec))),
+                max(0, min(255, int(base_col[1] * bright + spec * 0.96))),
+                max(0, min(255, int(base_col[2] * bright + spec * 0.90))),
+            )
+        if do_shade == "chrome":
+            ndoth = abs(_vec_dot(n, self.HALF_VEC))
+            spec = (ndoth ** 8) * 78.0
+            band = 0.46 + 0.52 * ndotl + 0.18 * (1.0 - abs(n[2]))
+            return (
+                max(0, min(255, int(base_col[0] * band + spec * 0.95))),
+                max(0, min(255, int(base_col[1] * band + spec * 0.98))),
+                max(0, min(255, int(base_col[2] * band + spec))),
+            )
+        if do_shade == "velvet":
+            grazing = (1.0 - abs(n[2])) ** 1.6
+            bright = 0.50 + 0.36 * ndotl + 0.12 * hemi
+            sheen = grazing * 38.0
+            return (
+                max(0, min(255, int(base_col[0] * bright + sheen * 1.15))),
+                max(0, min(255, int(base_col[1] * bright + sheen * 0.42))),
+                max(0, min(255, int(base_col[2] * bright + sheen * 0.85))),
+            )
+
+        # Standard rich dual-light warm-sun + cool-shadow hemisphere fill
+        bright = 0.52 + 0.40 * ndotl + 0.10 * rim + 0.06 * hemi
+        cool_shift = (1.0 - ndotl) * 10.0
         return (
-            max(0, min(255, int(base_col[0] * bright))),
+            max(0, min(255, int(base_col[0] * bright - cool_shift * 0.3))),
             max(0, min(255, int(base_col[1] * bright))),
-            max(0, min(255, int(base_col[2] * bright))),
+            max(0, min(255, int(base_col[2] * bright + cool_shift * 0.8))),
         )
 
     def _draw_poly_3d(self, surface, cam, pts, color, outline=None):
@@ -448,92 +516,131 @@ class ParkRenderer3D:
         pygame.draw.line(surface, color, s1, s2, max(1, int(width)))
 
     def _board_faces(self, board):
-        """Generate 3D faces for the curved Tech Deck fingerboard, trucks, and wheels."""
+        """Generate high-poly sculpted 3D faces for custom fingerboard, trucks, and barrel wheels."""
         yaw_tot = board.yaw + board.visual_yaw_off
         cy, sy = math.cos(yaw_tot), math.sin(yaw_tot)
         cp, sp = math.cos(board.pitch), math.sin(board.pitch)
         cr, sr = math.cos(board.roll), math.sin(board.roll)
 
-        # Orthonormal local axes (u=lengthwise forward, v=right edge, w=deck normal up)
         def to_world(lu, lv, lw):
-            # Roll around u (board lengthwise axis)
             lv1 = lv * cr - lw * sr
             lw1 = lv * sr + lw * cr
-            # Pitch around v (nose/tail pop)
             lu2 = lu * cp - lw1 * sp
             lw2 = lu * sp + lw1 * cp
-            # Yaw around Z
             wx = board.x + lu2 * cy - lv1 * sy
             wy = board.y + lu2 * sy + lv1 * cy
             wz = board.z + 9.0 + lw2
             return (wx, wy, wz)
 
-        faces = []
-        # Deck slices along lengthwise axis u (with raised nose & tail kick!)
-        slices = [
-            (-45.0, 9.0, 7.2),
-            (-36.0, 14.5, 4.2),
-            (-24.0, 15.0, 0.4),
-            (0.0, 15.0, 0.0),
-            (24.0, 15.0, 0.4),
-            (36.0, 14.5, 4.2),
-            (45.0, 9.0, 7.2),
-        ]
-        # 4 wheels underneath (u = +-24, v = +-11, w = -5.5)
-        wheel_col = (242, 238, 224)
-        truck_col = (182, 188, 198)
-        for ax_u in (-24.0, 24.0):
-            # Silver axle bar
-            p_l = to_world(ax_u, -13.0, -5.0)
-            p_r = to_world(ax_u, 13.0, -5.0)
-            p_l2 = to_world(ax_u + 3.0, -13.0, -2.5)
-            p_r2 = to_world(ax_u + 3.0, 13.0, -2.5)
-            faces.append(([p_l, p_r, p_r2, p_l2], truck_col, False))
-            for wy_s in (-11.5, 11.5):
-                w_pts = [
-                    to_world(ax_u - 4.2, wy_s - 2.6, -7.8),
-                    to_world(ax_u + 4.2, wy_s - 2.6, -7.8),
-                    to_world(ax_u + 4.2, wy_s + 2.6, -7.8),
-                    to_world(ax_u - 4.2, wy_s + 2.6, -7.8),
-                ]
-                w_top = [
-                    to_world(ax_u - 4.2, wy_s - 2.6, -2.5),
-                    to_world(ax_u + 4.2, wy_s - 2.6, -2.5),
-                    to_world(ax_u + 4.2, wy_s + 2.6, -2.5),
-                    to_world(ax_u - 4.2, wy_s + 2.6, -2.5),
-                ]
-                faces.append((w_pts, (210, 204, 190), False))
-                faces.append((w_top, wheel_col, False))
+        pal = board.custom_palette if hasattr(board, "custom_palette") else resolve_board_palette(getattr(board, "custom", None))
+        deck_col = pal["deck_col"]
+        ply_col = pal["ply_col"]
+        grip_col = pal["grip_col"]
+        grip_style = pal["grip_style"]
+        graphic = pal["graphic"]
+        truck_col = pal["truck_col"]
+        wheel_col = pal["wheel_col"]
 
-        # Maple wood bottom & rim + Black Tech Deck grip tape top
-        grip_col = (26, 28, 32)
-        ply_col = (198, 158, 108)
+        faces = []
+        # High-poly 9-slice contoured deck with rounded nose/tail kicks & slight concave lift
+        slices = [
+            (-47.0, 5.2, 8.2),
+            (-43.0, 10.6, 6.4),
+            (-36.5, 14.5, 4.1),
+            (-26.0, 15.2, 0.7),
+            (-10.0, 15.2, 0.0),
+            (10.0, 15.2, 0.0),
+            (26.0, 15.2, 0.7),
+            (36.5, 14.5, 4.1),
+            (43.0, 10.6, 6.4),
+            (47.0, 5.2, 8.2),
+        ]
+
+        # Sculpted 3D truck hangers, baseplates, kingpins & 6-sided barrel wheels
+        for ax_u in (-24.0, 24.0):
+            # Baseplate bolted under deck
+            bp = [
+                to_world(ax_u - 6.0, -5.5, -0.3),
+                to_world(ax_u + 6.0, -5.5, -0.3),
+                to_world(ax_u + 6.0, 5.5, -0.3),
+                to_world(ax_u - 6.0, 5.5, -0.3),
+            ]
+            faces.append((bp, truck_col, "chrome"))
+            # Kingpin & hanger crossbar
+            p_l = to_world(ax_u - 1.5, -13.2, -5.2)
+            p_r = to_world(ax_u - 1.5, 13.2, -5.2)
+            p_l2 = to_world(ax_u + 2.5, -13.2, -2.6)
+            p_r2 = to_world(ax_u + 2.5, 13.2, -2.6)
+            faces.append(([p_l, p_r, p_r2, p_l2], truck_col, "chrome"))
+
+            for wy_s in (-11.6, 11.6):
+                # 6-sided sculpted urethane wheels around axle!
+                wr = 3.2
+                ww = 2.6
+                w_cen_y = wy_s
+                for wi in range(6):
+                    a0 = (2.0 * math.pi * wi) / 6.0
+                    a1 = (2.0 * math.pi * (wi + 1)) / 6.0
+                    du0, dw0 = math.cos(a0) * wr, -4.6 + math.sin(a0) * wr
+                    du1, dw1 = math.cos(a1) * wr, -4.6 + math.sin(a1) * wr
+                    faces.append((
+                        [
+                            to_world(ax_u + du0, w_cen_y - ww, dw0),
+                            to_world(ax_u + du1, w_cen_y - ww, dw1),
+                            to_world(ax_u + du1, w_cen_y + ww, dw1),
+                            to_world(ax_u + du0, w_cen_y + ww, dw0),
+                        ],
+                        wheel_col,
+                        "gloss",
+                    ))
+                # Outer hubcap
+                y_out = wy_s + (ww if wy_s > 0 else -ww)
+                faces.append((
+                    [to_world(ax_u + math.cos(2.0 * math.pi * wi / 6.0) * (wr * 0.72), y_out, -4.6 + math.sin(2.0 * math.pi * wi / 6.0) * (wr * 0.72)) for wi in range(6)],
+                    truck_col,
+                    "chrome",
+                ))
+
+        # Deck wood rim & custom top grip + lacquer underside
         for i in range(len(slices) - 1):
             u0, hw0, kz0 = slices[i]
             u1, hw1, kz1 = slices[i + 1]
-            t0 = [to_world(u0, -hw0, kz0 + 2.2), to_world(u0, hw0, kz0 + 2.2), to_world(u1, hw1, kz1 + 2.2), to_world(u1, -hw1, kz1 + 2.2)]
+            t0 = [to_world(u0, -hw0, kz0 + 2.3), to_world(u0, hw0, kz0 + 2.3), to_world(u1, hw1, kz1 + 2.3), to_world(u1, -hw1, kz1 + 2.3)]
             b0 = [to_world(u0, -hw0, kz0), to_world(u0, hw0, kz0), to_world(u1, hw1, kz1), to_world(u1, -hw1, kz1)]
-            faces.append((b0, ply_col, True))
+            faces.append((b0, deck_col, "gloss"))
             faces.append(([b0[0], t0[0], t0[3], b0[3]], ply_col, True))
             faces.append(([b0[1], b0[2], t0[2], t0[1]], ply_col, True))
-            faces.append((t0, grip_col, True))
 
-        # Nose & tail graphic badge on grip tape (white stylized stripe like TECH DECK logo!)
-        badge = [
-            to_world(-12.0, -7.5, 2.7),
-            to_world(12.0, -7.5, 2.7),
-            to_world(12.0, 7.5, 2.7),
-            to_world(-12.0, 7.5, 2.7),
-        ]
-        faces.append((badge, (236, 240, 244), False))
-        # Inner black bar inside logo badge
-        badge_in = [
-            to_world(-7.0, -4.0, 2.9),
-            to_world(7.0, -4.0, 2.9),
-            to_world(7.0, 4.0, 2.9),
-            to_world(-7.0, 4.0, 2.9),
-        ]
-        faces.append((badge_in, (32, 35, 42), False))
+            seg_grip = grip_col
+            if grip_style == "DISCO CHECK" and i % 2 == 1:
+                seg_grip = deck_col
+            elif grip_style == "NEON EDGE" and (i <= 1 or i >= len(slices) - 3):
+                seg_grip = ply_col
+            faces.append((t0, seg_grip, "velvet" if grip_style == "LIPS & KISS" else True))
+
+        # Top grip stripes & graphic inlay badges
+        if grip_style == "RACING STRIPE":
+            faces.append(([to_world(-34.0, -3.2, 2.7), to_world(34.0, -3.2, 2.7), to_world(34.0, 3.2, 2.7), to_world(-34.0, 3.2, 2.7)], deck_col, "gloss"))
+        elif grip_style == "LIPS & KISS":
+            for sx_off in (-16.0, 16.0):
+                faces.append(([to_world(sx_off - 4.5, -5.0, 2.8), to_world(sx_off + 4.5, -5.0, 2.8), to_world(sx_off + 4.5, 5.0, 2.8), to_world(sx_off - 4.5, 5.0, 2.8)], (242, 42, 118), "gloss"))
+
+        # Center deck badge reflecting selected graphic preset
+        badge_bg = (242, 244, 248)
+        badge_in = (28, 32, 42)
+        if graphic == "VELVET KISS":
+            badge_bg, badge_in = (255, 224, 96), (228, 36, 108)
+        elif graphic == "BEACH BIKINI":
+            badge_bg, badge_in = (52, 218, 236), (248, 72, 164)
+        elif graphic == "VELVET POLE":
+            badge_bg, badge_in = (196, 36, 78), (248, 212, 86)
+        elif graphic == "DISCO FEVER":
+            badge_bg, badge_in = (146, 56, 218), (82, 242, 255)
+        elif graphic == "LEFTY FLAME":
+            badge_bg, badge_in = (255, 112, 42), (255, 232, 92)
+
+        faces.append(([to_world(-13.0, -7.8, 2.7), to_world(13.0, -7.8, 2.7), to_world(13.0, 7.8, 2.7), to_world(-13.0, 7.8, 2.7)], badge_bg, "gloss"))
+        faces.append(([to_world(-7.5, -4.2, 3.0), to_world(7.5, -4.2, 3.0), to_world(7.5, 4.2, 3.0), to_world(-7.5, 4.2, 3.0)], badge_in, False))
         return faces
 
     def render(
@@ -549,6 +656,7 @@ class ParkRenderer3D:
         stereo_offset=0.0,
         frustum_shift=0.0,
         eye_channel=None,
+        extras=None,
     ):
         """Render the complete 3D park, board, gates, shadows, and touch points."""
         sw, sh = surface.get_size()
@@ -732,7 +840,7 @@ class ParkRenderer3D:
                     sh_surf.set_clip(None)
                     surface.blit(sh_surf, clip_r, clip_r)
 
-        # 5. Collect lid decals, translucent glass, dynamic props, & Tech Deck board into unified painter's sort
+        # 5. Collect lid decals, translucent glass, dynamic props, & fingerboard into unified painter's sort
         for pts, col in scache["lid_decals"]:
             scr, avg_z = project_poly(pts)
             if scr is not None:
@@ -753,6 +861,167 @@ class ParkRenderer3D:
             scr, avg_z = project_poly(pts)
             if scr is not None:
                 fg_items.append((avg_z - 6.0, scr, shade_fn(pts, col, do_shade), None))
+
+        extra_lines = []
+        extra_tags = []
+        rock_handle_colors = ((232, 46, 86), (58, 232, 255), (255, 214, 72))
+
+        def _append_shield_dome(cx_s, cy_s, cz_s):
+            dome_col = (255, 118, 212, 74)
+            edge_col = (255, 185, 236, 130)
+            r_dom = 34.0
+            for si in range(8):
+                a0 = 2.0 * math.pi * si / 8.0 + t_sec * 1.4
+                a1 = 2.0 * math.pi * (si + 1) / 8.0 + t_sec * 1.4
+                p0 = (cx_s + math.cos(a0) * r_dom, cy_s + math.sin(a0) * r_dom, cz_s + 4.0)
+                p1 = (cx_s + math.cos(a1) * r_dom, cy_s + math.sin(a1) * r_dom, cz_s + 4.0)
+                p2 = (cx_s + math.cos(a1) * (r_dom * 0.45), cy_s + math.sin(a1) * (r_dom * 0.45), cz_s + 24.0)
+                p3 = (cx_s + math.cos(a0) * (r_dom * 0.45), cy_s + math.sin(a0) * (r_dom * 0.45), cz_s + 24.0)
+                scr, avg_z = project_poly([p0, p1, p2, p3])
+                if scr is not None:
+                    fg_items.append((avg_z - 7.0, scr, dome_col, edge_col))
+
+        def _append_curling_rocks(bx_o, by_o, bz_o, byaw, count):
+            ty_x = bx_o - math.cos(byaw) * 26.0
+            ty_y = by_o - math.sin(byaw) * 26.0
+            rx_v = -math.sin(byaw)
+            ry_v = math.cos(byaw)
+            for bi in range(min(3, max(0, int(count)))):
+                lat = (bi - 1.0) * 16.5
+                bob = math.sin(t_sec * 4.2 + bi * 2.1) * 4.0
+                sx_r = ty_x + rx_v * lat - math.cos(byaw) * 6.0
+                sy_r = ty_y + ry_v * lat - math.sin(byaw) * 6.0
+                sz_r = bz_o + 44.0 + (2 - abs(bi - 1)) * 5.0 + bob
+                hcol = rock_handle_colors[bi]
+                extra_lines.append(((ty_x, ty_y, bz_o + 10.0), (sx_r, sy_r, sz_r - 4.0), hcol, 2))
+                for pts, col, sh_m in make_cylinder_faces(
+                    sx_r, sy_r, sz_r - 4.5, sz_r + 3.5, 9.2, 8, (118, 126, 142), (176, 184, 200),
+                    label_band=(sz_r - 1.8, sz_r + 1.4, hcol), shade="chrome",
+                ):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        fg_items.append((avg_z - 6.2, scr, shade_fn(pts, col, sh_m), None))
+                for pts, col, _ in make_box_faces(
+                    sx_r, sy_r, sz_r + 5.2, 9.6, 3.4, 3.4, color=hcol, yaw=t_sec * 2.4 + bi, top_color=(245, 248, 255),
+                ):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        fg_items.append((avg_z - 6.4, scr, shade_fn(pts, col, "gloss"), None))
+
+        if extras:
+            if extras.get("player_shield", 0.0) > 0.0:
+                _append_shield_dome(board.x, board.y, board.z)
+            pb_cnt = extras.get("player_balloons")
+            if pb_cnt is not None and pb_cnt > 0:
+                _append_curling_rocks(board.x, board.y, board.z, board.yaw + board.visual_yaw_off, pb_cnt)
+
+            for rv in extras.get("rivals", ()):
+                invuln_blink = getattr(rv, "hit_invuln", 0.0) > 0.0 and int(t_sec * 16.0) % 2 == 0
+                if not invuln_blink:
+                    for pts, col, do_shade in self._board_faces(rv):
+                        scr, avg_z = project_poly(pts)
+                        if scr is not None:
+                            fg_items.append((avg_z - 6.0, scr, shade_fn(pts, col, do_shade), None))
+                if getattr(rv, "shield_timer", 0.0) > 0.0:
+                    _append_shield_dome(rv.x, rv.y, rv.z)
+                if getattr(rv, "balloons", 0) > 0:
+                    _append_curling_rocks(rv.x, rv.y, rv.z, rv.yaw + getattr(rv, "visual_yaw_off", 0.0), rv.balloons)
+                extra_tags.append((rv.x, rv.y, rv.z + 72.0, getattr(rv, "name", "RIVAL"), (255, 218, 92)))
+
+            for idx_c, cr in enumerate(extras.get("crates", ())):
+                if not cr.get("active", True):
+                    continue
+                cz_bob = cr["z"] + math.sin(t_sec * 3.8 + idx_c * 1.4) * 5.0
+                yaw_c = t_sec * 1.9 + idx_c * 0.7
+                for pts, col, _ in make_box_faces(
+                    cr["x"], cr["y"], cz_bob, 28.0, 28.0, 28.0, color=(72, 236, 255), yaw=yaw_c,
+                    top_color=(255, 92, 186), skip_bottom=False,
+                ):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        fg_items.append((avg_z - 4.0, scr, shade_fn(pts, col, "gloss"), None))
+
+            for hz in extras.get("hazards", ()):
+                hpts = []
+                for hi in range(8):
+                    ha = 2.0 * math.pi * hi / 8.0
+                    hpts.append((hz["x"] + math.cos(ha) * hz.get("r", 34.0), hz["y"] + math.sin(ha) * hz.get("r", 34.0), hz["z"] + 1.2))
+                scr, avg_z = project_poly(hpts)
+                if scr is not None:
+                    fg_items.append((avg_z - 2.5, scr, (112, 224, 255, 175), (225, 248, 255, 220)))
+
+            for pr in extras.get("projectiles", ()):
+                pcol = pr.get("color", (232, 46, 86))
+                pz = pr["z"]
+                for pts, col, sh_m in make_cylinder_faces(
+                    pr["x"], pr["y"], pz - 5.0, pz + 4.5, 13.5, 8, (118, 126, 142), (186, 194, 210),
+                    label_band=(pz - 2.0, pz + 1.8, pcol), shade="chrome",
+                ):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        fg_items.append((avg_z - 7.0, scr, shade_fn(pts, col, sh_m), None))
+                for pts, col, _ in make_box_faces(
+                    pr["x"], pr["y"], pz + 6.4, 13.0, 4.4, 3.8, color=pcol, yaw=t_sec * 8.0, top_color=(255, 236, 140),
+                ):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        fg_items.append((avg_z - 7.2, scr, shade_fn(pts, col, "gloss"), None))
+
+            for swv in extras.get("shockwaves", ()):
+                sr = swv.get("r", 40.0)
+                scol = swv.get("color", (78, 232, 255))
+                prev_sp = None
+                first_sp = None
+                for si in range(16):
+                    sa = 2.0 * math.pi * si / 16.0
+                    sp = (swv["x"] + math.cos(sa) * sr, swv["y"] + math.sin(sa) * sr, swv["z"])
+                    if prev_sp is not None:
+                        extra_lines.append((prev_sp, sp, scol, 4))
+                    else:
+                        first_sp = sp
+                    prev_sp = sp
+                if prev_sp and first_sp:
+                    extra_lines.append((prev_sp, first_sp, scol, 4))
+
+            hr = extras.get("house_ring")
+            if hr is not None:
+                hx, hy, hz = hr["x"], hr["y"], hr["z"] + 1.5
+                hr_base = float(hr.get("r", 76.0))
+                pulse_r = 1.0 + 0.04 * math.sin(t_sec * 5.2)
+                for mul, rcol, rw in (
+                    (1.0 * pulse_r, (42, 132, 245), 4),
+                    (0.68, (242, 246, 255), 3),
+                    (0.34, (232, 46, 72), 4),
+                ):
+                    prev_p = None
+                    first_p = None
+                    rad = hr_base * mul
+                    for si in range(16):
+                        sa = 2.0 * math.pi * si / 16.0
+                        pt = (hx + math.cos(sa) * rad, hy + math.sin(sa) * rad, hz)
+                        if prev_p is not None:
+                            extra_lines.append((prev_p, pt, rcol, rw))
+                        else:
+                            first_p = pt
+                        prev_p = pt
+                    if prev_p and first_p:
+                        extra_lines.append((prev_p, first_p, rcol, rw))
+                extra_tags.append((hx, hy, hz + 44.0, "HOUSE RING (+SHIELD)", (88, 232, 255)))
+
+            gb = extras.get("ghost_board")
+            if gb is not None:
+                for pts, col, do_shade in self._board_faces(gb):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        sh_c = shade_fn(pts, col, do_shade)
+                        holo = (
+                            min(255, int(sh_c[0] * 0.42 + 38)),
+                            min(255, int(sh_c[1] * 0.72 + 72)),
+                            min(255, int(sh_c[2] * 0.75 + 94)),
+                            142,
+                        )
+                        fg_items.append((avg_z - 5.9, scr, holo, (92, 242, 255)))
+                extra_tags.append((gb.x, gb.y, gb.z + 44.0, "GHOST", (88, 242, 255)))
 
         fg_items.sort(key=lambda item: item[0], reverse=True)
         sh_surf = None
@@ -779,8 +1048,10 @@ class ParkRenderer3D:
             else:
                 fill_poly(surface, dcol, scr)
 
-        # 6. Raised vector lines (flame stick red-marker scribbles)
+        # 6. Raised vector lines (flame stick red-marker scribbles) & Battle tethers / shockwaves
         for p1, p2, col, width in scache["raised_lines"]:
+            draw_line_fast(p1, p2, col, width)
+        for p1, p2, col, width in extra_lines:
             draw_line_fast(p1, p2, col, width)
 
         # 7. Authentic 3D surface labels ('Ramp for finger boarding', '24 PACK', etc.)
@@ -822,6 +1093,20 @@ class ParkRenderer3D:
                     txt_surf = match_alpha_surface(pygame.transform.rotate(txt_surf, q_ang))
                 self.rotated_label_cache[rc_key] = txt_surf
             surface.blit(txt_surf, txt_surf.get_rect(center=(int(sx), int(sy))))
+
+        for rx_t, ry_t, rz_t, rname, rcol in extra_tags:
+            dx, dy, dz = rx_t - px, ry_t - py, rz_t - pz
+            depth = dx * fx + dy * fy + dz * fz
+            if depth < 24.0:
+                continue
+            inv = fov / depth
+            sx = cxm + (dx * rx + dy * ry + dz * rz) * inv
+            sy = cym - (dx * ux + dy * uy + dz * uz) * inv
+            if -160 <= sx <= sw + 160 and -60 <= sy <= sh + 60:
+                t_font, _ = self._get_label_font(max(11, 20 * eff_scale * max(0.55, min(1.25, 760.0 / depth))))
+                tc = tint_col(rcol) if tint_col else rcol
+                ts = t_font.render(str(rname), True, tc)
+                surface.blit(ts, ts.get_rect(center=(int(sx), int(sy))))
 
         # 8. Snake Run slalom gates (draw active + next-up gate for crisp visual clarity)
         if show_gates:
@@ -878,7 +1163,7 @@ class ParkRenderer3D:
                 pcol = tint_col(p.color) if tint_col else p.color
                 pygame.draw.circle(surface, pcol, (int(sx), int(sy)), r)
 
-        # 10. Active finger touch indicators (Touchgrind tactile finger pads!)
+        # 10. Active finger touch indicators (2-finger carve tactile pads)
         if finger_points:
             pad_dot = (255, 198, 68) if getattr(board, "lefty_stance", False) else (70, 225, 255)
             r_outer = max(8, int(26 * eff_scale))
@@ -899,6 +1184,7 @@ class ParkRenderer3D:
         show_gates=False,
         finger_points=None,
         stereo_strength=1.15,
+        extras=None,
     ):
         """Render stereoscopic Red (Left) / Green (Right) Anaglyph 3D composite."""
         sw, sh = surface.get_size()
@@ -955,6 +1241,7 @@ class ParkRenderer3D:
             stereo_offset=-half_ipd,
             frustum_shift=-frustum_mag,
             eye_channel=0,
+            extras=extras,
         )
         self.render(
             s_right,
@@ -968,6 +1255,7 @@ class ParkRenderer3D:
             stereo_offset=half_ipd,
             frustum_shift=frustum_mag,
             eye_channel=1,
+            extras=extras,
         )
         surface.blit(s_left, (0, 0))
         surface.blit(s_right, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
@@ -980,3 +1268,71 @@ class ParkRenderer3D:
                 cx_p, cy_p = int(fpx * eff_scale), int(fpy * eff_scale)
                 pygame.draw.circle(surface, (255, 255, 20), (cx_p, cy_p), r_outer, max(1, int(3 * eff_scale)))
                 pygame.draw.circle(surface, pad_dot, (cx_p, cy_p), r_inner)
+
+    def render_board_preview(self, surface, rect, custom_cfg, t_sec, stereo_rg=False, stereo_strength=1.0):
+        """Render a live rotating 3D custom board preview inside a designer panel rect."""
+        pw, ph = max(32, int(rect.width)), max(32, int(rect.height))
+        masks = surface.get_masks() if surface.get_bitsize() == 32 else None
+        rgb_masks = (masks[0], masks[1], masks[2], 0) if (masks and len(masks) == 4) else None
+        pkey = (pw, ph, rgb_masks)
+        psurf = getattr(self, "_preview_surf_cache", {}).get(pkey)
+        if psurf is None:
+            if not hasattr(self, "_preview_surf_cache"):
+                self._preview_surf_cache = {}
+            self._preview_surf_cache.clear()
+            psurf = pygame.Surface((pw, ph), 0, 32, masks=rgb_masks) if (rgb_masks and rgb_masks[:3] != (0, 0, 0)) else pygame.Surface((pw, ph)).convert()
+            self._preview_surf_cache[pkey] = psurf
+
+        class _PreviewPark:
+            BACKDROP_COLORS = ((28, 12, 36), (12, 6, 18))
+            SHADOW_IN_SORT = False
+            static_labels = ()
+            snake_gates = ()
+            @staticmethod
+            def build_static_geometry():
+                pedestal = make_cylinder_faces(0.0, 0.0, -8.0, 0.0, radius=68.0, sides=14, side_color=(42, 22, 58), top_color=(62, 30, 82))
+                return {
+                    "base": pedestal,
+                    "mid_lines": [],
+                    "decals": [],
+                    "decal_lines": [],
+                    "props": [],
+                    "lid_decals": [],
+                    "glass": [],
+                    "raised_lines": [],
+                }
+            @staticmethod
+            def dynamic_plane_faces(_t):
+                return ()
+            @staticmethod
+            def surface_info(_x, _y, _z):
+                return (0.0, 0.0, 0.0, "preview", None)
+
+        if not hasattr(self, "_preview_park"):
+            self._preview_park = _PreviewPark()
+
+        class _PreviewBoard:
+            x = 0.0
+            y = 0.0
+            z = 24.0
+            yaw = t_sec * 1.15
+            visual_yaw_off = 0.0
+            pitch = 0.24 * math.sin(t_sec * 1.55)
+            roll = 0.42 * math.sin(t_sec * 0.95)
+            particles = ()
+            custom = custom_cfg
+
+        pb = _PreviewBoard()
+        pb.roll = 0.72 * math.sin(t_sec * 1.1)
+        pcam = Camera3D()
+        pcam.pos = [0.0, -145.0, 56.0]
+        pcam.target = [0.0, 0.0, 22.0]
+        pcam.up_hint = [0.0, 0.0, 1.0]
+        pcam.fov = 920.0 * (BASE_WIDTH / max(1.0, float(pw))) * 0.72
+        pcam.rebuild_basis()
+
+        if stereo_rg:
+            self.render_anaglyph_rg(psurf, self._preview_park, pb, pcam, t_sec, active_gate_idx=0, show_gates=False, finger_points=None, stereo_strength=stereo_strength)
+        else:
+            self.render(psurf, self._preview_park, pb, pcam, t_sec, active_gate_idx=0, show_gates=False, finger_points=None)
+        surface.blit(psurf, rect.topleft)

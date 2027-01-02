@@ -54,12 +54,12 @@ jobs:
           name: plasticboard-ios
           path: bin/plasticboard-ios.ipa
 
-      - name: Upload iOS IPA to GitHub Release v0.4.0-ultra-3d
+      - name: Upload iOS IPA to GitHub Release v0.5.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v0.4.0-ultra-3d >/dev/null 2>&1; then
-            gh release upload v0.4.0-ultra-3d bin/plasticboard-ios.ipa --clobber
+          if gh release view v0.5.0 >/dev/null 2>&1; then
+            gh release upload v0.5.0 bin/plasticboard-ios.ipa --clobber
           else
-            gh release create v0.4.0-ultra-3d bin/plasticboard-ios.ipa --prerelease --title "Ultra Special Edition (v0.4.0-ultra-3d) — NYE Stereoscopic Red/Green 3D!"
+            gh release create v0.5.0 bin/plasticboard-ios.ipa --title "Version 5.0 (v0.5.0) — Tool Dude Cyber Lounge!"
           fi

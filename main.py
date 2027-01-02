@@ -1,8 +1,13 @@
-"""Plastic Board Got Fingered — Multi-Level 3D Touch Fingerboarding Game.
+"""Plastic Board Got Fingered — Version 5.0 (Tool Dude Cyber Lounge Edition).
 
 Levels:
-- Level 1: Snaking Hangers (24-Pack Tray, LEGO Plane, Popsicle Ramp & White Hanger)
+- Level 1: Snaking Hangers (24-Pack Tray, Brick Plane, Popsicle Ramp & White Hanger)
 - Level 2: Even Leftiers: Shed Bar (Beer Flat, Tap Handles, Hex-Nut Ramp, PVC Rag & Chrome Wrench)
+- Level 3: Glass Mall Escalator (Atrium Marble Concourse, Twin Escalators & Chrome Spine)
+- Level 4: Sandy Fingers Cove (Beach Sandbox, Lifeguard Buoy, Sculpted Bikini & Tiki Rail)
+- Level 5: Club Velvet Wood (Indoor Lounge Halfpipes, Disco Mirror Ball & Champagne Pole)
+- Level 6: Custom Shed Park (7x9 Modular JSON Skatepark Builder + IRC Sharing)
+- Endless Mode: Booze Boulevard (Procedural Downhill Obstacle Gauntlet)
 """
 
 import asyncio
@@ -10,13 +15,16 @@ import collections
 import json
 import math
 import os
+import random
 import sys
+
+from input_gamepad import GamepadManager, set_sdl_gamepad_env
 
 if hasattr(os, "name") and os.name == "posix" and not hasattr(sys, "getandroidapilevel") and "ANDROID_ARGUMENT" not in os.environ:
     os.environ["SDL_VIDEO_WAYLAND_WMCLASS"] = "plastic_board_got_fingered"
     os.environ["SDL_VIDEO_X11_WMCLASS"] = "plastic_board_got_fingered"
-    os.environ["SDL_JOYSTICK_HIDAPI_STEAM"] = "0"
     os.environ["SDL_HINT_ACCELEROMETER_AS_JOYSTICK"] = "0"
+    set_sdl_gamepad_env()
 os.environ.setdefault("SDL_TOUCH_MOUSE_EVENTS", "0")
 
 import pygame
@@ -25,34 +33,33 @@ from pygame.locals import (
     FULLSCREEN,
     KEYDOWN,
     KEYUP,
-    K_BACKSPACE,
-    K_ESCAPE,
-    K_LEFT,
-    K_RIGHT,
-    K_UP,
-    K_DOWN,
-    K_SPACE,
-    K_LSHIFT,
-    K_RSHIFT,
-    K_LEFTBRACKET,
-    K_RIGHTBRACKET,
-    K_MINUS,
-    K_EQUALS,
     K_1,
     K_2,
     K_3,
     K_4,
     K_5,
     K_6,
-    K_7,
-    K_8,
+    K_BACKSPACE,
+    K_DOWN,
+    K_ESCAPE,
+    K_EQUALS,
+    K_LEFT,
+    K_LEFTBRACKET,
+    K_LSHIFT,
+    K_MINUS,
+    K_RETURN,
+    K_RIGHT,
+    K_RIGHTBRACKET,
+    K_RSHIFT,
+    K_SPACE,
+    K_TAB,
+    K_UP,
     K_a,
-    K_b,
     K_c,
     K_d,
     K_e,
     K_f,
-    K_h,
+    K_g,
     K_j,
     K_k,
     K_l,
@@ -65,6 +72,7 @@ from pygame.locals import (
     K_v,
     K_w,
     K_x,
+    K_z,
     MOUSEBUTTONDOWN,
     MOUSEBUTTONUP,
     MOUSEMOTION,
@@ -75,7 +83,44 @@ from pygame.locals import (
 )
 
 from audio_engine import FingerboardAudioEngine
+from battle_mode import (
+    BattleArenaManager,
+    BoardMatchManager,
+    HeatCompManager,
+    ITEM_COLORS,
+    ITEM_LABELS,
+    RemoteBoardProxy,
+)
+from board_customizer import (
+    DECK_COLORS,
+    GRAPHIC_STYLES,
+    GRIP_COLORS,
+    GRIP_STYLES,
+    PLY_COLORS,
+    PRESET_PROFILES,
+    STAT_TUNES,
+    TRUCK_FINISHES,
+    WHEEL_COLORS,
+    load_board_config,
+    normalize_board_config,
+    save_board_config,
+)
+from career_mode import CareerTourManager, TOUR_STOPS
+from endless_mode import EndlessDownhillPark, EndlessRunManager, load_endless_best
+from ghost_replay import GhostPlayback, GhostRecorder, load_ghost, save_ghost
+from net_irc import PBGFIRCManager
+from park_beach_sandbox import BeachSandboxPark
+from park_builder import (
+    PARK_TEMPLATES,
+    CustomBuilderPark,
+    load_custom_park_data,
+    normalize_park_data,
+    pack_custom_park,
+    save_custom_park_data,
+    unpack_custom_park,
+)
 from park_glass_escalator import GlassEscalatorPark
+from park_indoor_lounge import IndoorLoungePark
 from park_shed_bar import ShedBarPark
 from park_snaking_hangers import SnakingHangersPark
 from physics_board import Fingerboard
@@ -95,14 +140,24 @@ from ui_helpers import (
     set_target_alpha_masks,
     vibrate_android,
 )
+from ui_screens import (
+    draw_career_screen,
+    draw_designer_screen,
+    draw_heat_wait_screen,
+    draw_lore_screen,
+    draw_neon_2027_header,
+    draw_online_screens,
+    draw_park_builder_screen,
+    draw_replay_screen,
+)
 
 GAME_TITLE = "Plastic Board Got Fingered"
-GAME_BUILD_TAG = "Ultra Special Edition"
-ULTRA_BUILD_TAG = "Ultra Special Edition (3D R/G)"
+GAME_BUILD_TAG = "v5.0 • CYBER LOUNGE"
+ULTRA_BUILD_TAG = "v5.0 • 3D R(L)/G(R)"
 
 
 class PlasticBoardGame:
-    """Main application state machine, hybrid touch controller, and renderer."""
+    """Main application state machine, hybrid input controller, multiplayer & renderer."""
 
     def __init__(self, ultra_3d=False):
         self.ultra_edition = bool(ultra_3d)
@@ -126,7 +181,7 @@ class PlasticBoardGame:
         self._hud_bot_surf = None
         self._hud_bot_tex = None
         self._hud_bot_key = None
-        self._hud_bot_h = 190
+        self._hud_bot_h = 200
         self._finger_tex = {}
         self._world_freeze_key = None
         self._fps_frames = 0
@@ -137,17 +192,64 @@ class PlasticBoardGame:
         self.clock = None
         self.running = True
 
-        self.app_state = "MENU"  # MENU, HOWTO, PLAY, PAUSED, HEAT_OVER
-        self.game_mode = "SNAKE"  # SNAKE, CHALLENGE, FREE
+        self.app_state = "MENU"  # MENU, PLAY, PAUSED, HEAT_OVER, HEAT_WAIT, DESIGNER, LORE, CAREER, PARK_BUILDER, REPLAY, ONLINE_MENU, ROOM_PROMPT, SERVER_BROWSER, NET_CONNECTING
+        self.game_mode = "SNAKE"  # SNAKE, CHALLENGE, HEAT_COMP, ENDLESS_RUN, MK_BATTLE, BOARD_DUEL, FREE
         self.show_touch_pads = True
 
-        self.levels = [SnakingHangersPark(), ShedBarPark(), GlassEscalatorPark()]
+        self.builder_park_data = load_custom_park_data()
+        self.custom_park = CustomBuilderPark(self.builder_park_data)
+        self.levels = [
+            SnakingHangersPark(),
+            ShedBarPark(),
+            GlassEscalatorPark(),
+            BeachSandboxPark(),
+            IndoorLoungePark(),
+            self.custom_park,
+        ]
         self.level_idx = 0
         self.park = self.levels[self.level_idx]
+        self.board_cfg = load_board_config(self._app_dir())
         self.board = Fingerboard(self.park)
-        self.cam = Camera3D()
+        self.board.set_custom_config(self.board_cfg)
+        self.cam = Camera3D()  # Default CHASE camera in v5.0+!
         self.renderer = ParkRenderer3D()
         self.audio = None
+        self.gamepad = None
+
+        # Active managers (v5..v7)
+        self.heat_mgr = None
+        self.battle_mgr = None
+        self.board_mgr = None
+        self.endless_mgr = None
+        self.online_free_rival = None
+        self.career_mgr = CareerTourManager()
+        self.active_career_stop = None
+        self.career_goal_awarded = False
+        self.ghost_rec = None
+        self.active_ghost_pb = None
+        self.ghost_t = 0.0
+        self.net = PBGFIRCManager()
+
+        # Screen, Builder, Replay & IRC state
+        self._screen_hitboxes = []
+        self.menu_focus = ("BTN", 0)
+        self.designer_focus_row = 0
+        self.lore_tab = 0
+        self.builder_brush = "KICKER"
+        self.builder_cursor = (3, 4)
+        self.builder_tpl_idx = 0
+        self.builder_status = ""
+        self.pending_custom_park_share = False
+        self.replay_pb = None
+        self.replay_t = 0.0
+        self.replay_speed = 1.0
+        self.replay_paused = False
+        self.online_match_type = "BOARD_DUEL"
+        self.irc_prompt_is_host = True
+        self.irc_room_input = "shedbar"
+        self.irc_browser_rooms = []
+        self.irc_browser_loading = False
+        self.irc_browser_err = ""
 
         self.t_sec = 0.0
         self.heat_time = 90.0
@@ -156,23 +258,23 @@ class PlasticBoardGame:
         self.snake_chain = 0
         self.high_scores = {}
         self._challenge_won = False
+        self._grind_haptic_cd = 0.0
 
         # Active multi-touch / mouse pointers
-        self.pointers = {}  # pid -> dict
-        self.pad_holds = {}  # pid -> pad_id
+        self.pointers = {}
+        self.pad_holds = {}
         self.last_two_angle = None
         self.last_two_mid = None
         self.mouse_pos = pygame.math.Vector2(BASE_WIDTH * 0.5, BASE_HEIGHT * 0.5)
-        self.hovered_id = None
 
         # Prebuilt rects
         self.level_tabs = []
         self.menu_buttons = []
         self.hud_buttons = []
         self.touch_pads = []
+        self.use_item_btn_rect = pygame.Rect(0, 0, 180, 100)
         self.pause_buttons = []
         self.over_buttons = []
-        self.howto_back_rect = pygame.Rect(BASE_WIDTH // 2 - 180, BASE_HEIGHT - 165, 360, 82)
 
         self.font_title = None
         self.font_lg = None
@@ -182,12 +284,15 @@ class PlasticBoardGame:
 
         self._load_save()
 
+    @staticmethod
+    def _app_dir():
+        return os.path.dirname(os.path.abspath(__file__))
+
     def _save_path(self):
         if IS_WEB:
             return None
         if IS_ANDROID:
-            app_dir = os.path.dirname(os.path.abspath(__file__))
-            base = os.environ.get("ANDROID_PRIVATE", app_dir)
+            base = os.environ.get("ANDROID_PRIVATE", self._app_dir())
         elif IS_IOS:
             base = os.path.expanduser("~/Documents")
         else:
@@ -215,18 +320,21 @@ class PlasticBoardGame:
         if not path:
             return
         try:
-            with open(path, "w", encoding="utf-8") as f:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"high_scores": self.high_scores}, f)
+            os.replace(tmp, path)
         except Exception:
             pass
 
     def setup(self):
         pygame.display.init()
         pygame.font.init()
+        self.gamepad = GamepadManager()
         sub_cap = ULTRA_BUILD_TAG if (self.ultra_edition or self.stereo_rg) else self.park.TITLE
         pygame.display.set_caption(f"{GAME_TITLE} - {sub_cap}")
         try:
-            icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
+            icon_path = os.path.join(self._app_dir(), "icon.png")
             if os.path.exists(icon_path):
                 pygame.display.set_icon(pygame.image.load(icon_path))
         except Exception:
@@ -234,7 +342,23 @@ class PlasticBoardGame:
 
         try:
             allowed = [QUIT, KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE]
-            for attr in ("FINGERDOWN", "FINGERUP", "FINGERMOTION", "WINDOWRESIZED"):
+            for attr in (
+                "FINGERDOWN",
+                "FINGERUP",
+                "FINGERMOTION",
+                "WINDOWRESIZED",
+                "JOYAXISMOTION",
+                "JOYHATMOTION",
+                "JOYBUTTONDOWN",
+                "JOYBUTTONUP",
+                "JOYDEVICEADDED",
+                "JOYDEVICEREMOVED",
+                "CONTROLLERAXISMOTION",
+                "CONTROLLERBUTTONDOWN",
+                "CONTROLLERBUTTONUP",
+                "CONTROLLERDEVICEADDED",
+                "CONTROLLERDEVICEREMOVED",
+            ):
                 if hasattr(pygame, attr):
                     allowed.append(getattr(pygame, attr))
             pygame.event.set_allowed(allowed)
@@ -264,7 +388,7 @@ class PlasticBoardGame:
             set_target_alpha_masks(argb_masks)
             self.world_surf = None
             try:
-                from pygame._sdl2.video import Window, Renderer, Texture
+                from pygame._sdl2.video import Renderer, Texture, Window
 
                 self._sdl_win = Window.from_display_module()
                 self._sdl_ren = Renderer.from_window(self._sdl_win)
@@ -296,14 +420,15 @@ class PlasticBoardGame:
             set_target_alpha_masks(None)
             self.canvas = pygame.Surface((self.canvas_w, self.canvas_h)).convert()
             self.world_surf = None
+
         self.clock = pygame.time.Clock()
         self.audio = FingerboardAudioEngine()
 
-        self.font_title = CachedFont(pygame.font.Font(None, 74))
-        self.font_lg = CachedFont(pygame.font.Font(None, 52))
-        self.font_md = CachedFont(pygame.font.Font(None, 38))
-        self.font_sm = CachedFont(pygame.font.Font(None, 30))
-        self.font_xs = CachedFont(pygame.font.Font(None, 24))
+        self.font_title = CachedFont(pygame.font.Font(None, 72))
+        self.font_lg = CachedFont(pygame.font.Font(None, 50))
+        self.font_md = CachedFont(pygame.font.Font(None, 36))
+        self.font_sm = CachedFont(pygame.font.Font(None, 28))
+        self.font_xs = CachedFont(pygame.font.Font(None, 22))
 
         self._layout_ui()
         self.cam.snap_to_board(self.board, self.park)
@@ -312,80 +437,84 @@ class PlasticBoardGame:
         self.level_idx = idx % len(self.levels)
         self.park = self.levels[self.level_idx]
         self.board.reset(self.park)
+        self.board.set_custom_config(self.board_cfg)
         sub_cap = ULTRA_BUILD_TAG if (self.ultra_edition or self.stereo_rg) else self.park.TITLE
         pygame.display.set_caption(f"{GAME_TITLE} - {sub_cap}")
 
     def _layout_ui(self):
-        cx = self.canvas_w // 2
-        cy = self.canvas_h // 2
-        top_menu = max(555, cy - 80)
+        W, H = self.canvas_w, self.canvas_h
+        cx = W // 2
+        cy = H // 2
 
-        tab_w = 258
-        tab_gap = 14
-        tot_w = tab_w * len(self.levels) + tab_gap * max(0, len(self.levels) - 1)
-        tx0 = cx - tot_w // 2
-        self.level_tabs = [
-            (i, pygame.Rect(tx0 + i * (tab_w + tab_gap), 294, tab_w, 62))
-            for i in range(len(self.levels))
-        ]
+        # Zone 1: 6 Color-Coded Park Tabs cleanly in 3 + 3 pills (y = 266..368)
+        self.level_tabs = []
+        r1_w, gap1 = 296, 14
+        r1_x0 = cx - (r1_w * 3 + gap1 * 2) // 2
+        for i in range(6):
+            row_i, col_i = divmod(i, 3)
+            self.level_tabs.append((i, pygame.Rect(r1_x0 + col_i * (r1_w + gap1), 266 + row_i * 54, r1_w, 46)))
+
+        # Zone 2: Clean v7 Hierarchical Menu (Hero+Career -> Solo -> Versus -> Build/Replay -> Settings)
+        mw = 916
+        mx0 = cx - mw // 2
+        c3_w, c3_g = 294, 17
+        c4_w, c4_g = 218, 14
 
         self.menu_buttons = [
-            ("SNAKE", "SNAKE RUN (90s HEAT)", (32, 148, 212), pygame.Rect(cx - 260, top_menu, 520, 90)),
-            ("CHALLENGE", "LINE CHALLENGE (5 GOALS)", (214, 72, 62), pygame.Rect(cx - 260, top_menu + 112, 520, 90)),
-            ("FREE", "FREE SKATE SESSION", (58, 168, 108), pygame.Rect(cx - 260, top_menu + 224, 520, 90)),
-            ("HOWTO", "CONTROLS & TRICK GUIDE", (75, 88, 110), pygame.Rect(cx - 260, top_menu + 336, 520, 76)),
-            ("CAM", "CAM: DIORAMA", (96, 84, 142), pygame.Rect(cx - 260, top_menu + 432, 250, 72)),
-            ("MUTE", "AUDIO: ON", (68, 76, 94), pygame.Rect(cx + 10, top_menu + 432, 250, 72)),
-            ("STEREO", "3D: R(L)/G(R)", (186, 110, 34), pygame.Rect(cx - 260, top_menu + 518, 520, 64)),
+            # Row 1: Hero Play + Endless + Story Career (y = 434, h = 82)
+            ("SNAKE", "PLAY: SNAKE RUN (90s)", (28, 172, 198), pygame.Rect(mx0, 434, 446, 82)),
+            ("ENDLESS_RUN", "ENDLESS", (188, 52, 206), pygame.Rect(mx0 + 458, 434, 224, 82)),
+            ("CAREER", "CAREER TOUR", (228, 152, 36), pygame.Rect(mx0 + 694, 434, 222, 82)),
+            # Row 2: Solo Modes (y = 544, h = 70)
+            ("HEAT_COMP", "3-HEAT COMP", (218, 128, 36), pygame.Rect(mx0, 544, c3_w, 70)),
+            ("CHALLENGE", "LINE GOALS", (212, 66, 72), pygame.Rect(mx0 + c3_w + c3_g, 544, c3_w, 70)),
+            ("FREE", "FREE SKATE", (46, 168, 108), pygame.Rect(mx0 + (c3_w + c3_g) * 2, 544, c3_w, 70)),
+            # Row 3: Multiplayer & Duel (y = 644, h = 70)
+            ("MK_BATTLE", "ROCK BATTLE", (224, 52, 146), pygame.Rect(mx0, 644, c3_w, 70)),
+            ("BOARD_DUEL", "B.O.A.R.D. DUEL", (122, 68, 212), pygame.Rect(mx0 + c3_w + c3_g, 644, c3_w, 70)),
+            ("ONLINE", "IRC ONLINE", (38, 158, 178), pygame.Rect(mx0 + (c3_w + c3_g) * 2, 644, c3_w, 70)),
+            # Row 4: Garage, Builder & Ghost Theatre (y = 744, h = 68)
+            ("DESIGNER", "BOARD DESIGNER", (206, 146, 38), pygame.Rect(mx0, 744, c3_w, 68)),
+            ("PARK_BUILDER", "PARK BUILDER", (44, 148, 206), pygame.Rect(mx0 + c3_w + c3_g, 744, c3_w, 68)),
+            ("REPLAY", "REPLAY THEATRE", (156, 78, 206), pygame.Rect(mx0 + (c3_w + c3_g) * 2, 744, c3_w, 68)),
+            # Row 5: Story & Quick Settings (y = 832, h = 60)
+            ("LORE", "STORY & HELP", (76, 92, 138), pygame.Rect(mx0, 832, c4_w, 60)),
+            ("CAM", "CAM: CHASE", (86, 78, 148), pygame.Rect(mx0 + c4_w + c4_g, 832, c4_w, 60)),
+            ("MUTE", "SFX: ON", (62, 76, 98), pygame.Rect(mx0 + (c4_w + c4_g) * 2, 832, c4_w, 60)),
+            ("STEREO", "3D R/G: OFF", (184, 108, 34), pygame.Rect(mx0 + (c4_w + c4_g) * 3, 832, c4_w, 60)),
         ]
 
+        # Clean v5 HUD buttons (No Cheat Menu!)
         self.hud_buttons = [
             ("STEREO", pygame.Rect(428, 22, 274, 50)),
-            ("CAM", pygame.Rect(self.canvas_w - 245, 22, 222, 50)),
-            ("LEFTY", pygame.Rect(self.canvas_w - 245, 80, 106, 46)),
-            ("PADS", pygame.Rect(self.canvas_w - 129, 80, 106, 46)),
-            ("MUTE", pygame.Rect(self.canvas_w - 245, 134, 106, 46)),
-            ("PAUSE", pygame.Rect(self.canvas_w - 129, 134, 106, 46)),
-            ("HACKS", pygame.Rect(self.canvas_w - 245, 188, 222, 46)),
+            ("CAM", pygame.Rect(W - 245, 22, 222, 50)),
+            ("LEFTY", pygame.Rect(W - 245, 80, 106, 46)),
+            ("PADS", pygame.Rect(W - 129, 80, 106, 46)),
+            ("MUTE", pygame.Rect(W - 245, 134, 106, 46)),
+            ("PAUSE", pygame.Rect(W - 129, 134, 106, 46)),
         ]
 
         self.touch_pads = [
-            ("MANUAL", "MANUAL", (226, 158, 52), pygame.Rect(28, self.canvas_h - 134, 150, 104)),
-            ("SHUV", "SHUVIT", (142, 92, 214), pygame.Rect(190, self.canvas_h - 124, 134, 94)),
-            ("FLIP", "KICKFLIP", (42, 162, 220), pygame.Rect(self.canvas_w - 344, self.canvas_h - 124, 140, 94)),
-            ("POP", "OLLIE", (222, 68, 60), pygame.Rect(self.canvas_w - 192, self.canvas_h - 144, 164, 116)),
+            ("MANUAL", "MANUAL", (226, 158, 52), pygame.Rect(28, H - 134, 150, 104)),
+            ("SHUV", "SHUVIT", (142, 92, 214), pygame.Rect(190, H - 124, 134, 94)),
+            ("FLIP", "KICKFLIP", (42, 162, 220), pygame.Rect(W - 344, H - 124, 140, 94)),
+            ("POP", "OLLIE", (222, 68, 60), pygame.Rect(W - 192, H - 144, 164, 116)),
         ]
+        self.use_item_btn_rect = pygame.Rect(cx - 104, H - 140, 208, 108)
 
         self.pause_buttons = [
-            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 126, 440, 74)),
-            ("HACKS", "SURPRISES & HACKS", (184, 52, 142), pygame.Rect(cx - 220, cy - 38, 440, 74)),
-            ("RESTART", "RESTART LEVEL", (38, 142, 208), pygame.Rect(cx - 220, cy + 50, 440, 74)),
-            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 138, 440, 74)),
-            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 226, 440, 74)),
-        ]
-
-        hw, hh, hgap = 316, 82, 16
-        hl, hr = cx - hw - hgap // 2, cx + hgap // 2
-        self.hacks_buttons = [
-            ("BIKINI", "DROP BIKINI TOP", (228, 62, 138), pygame.Rect(hl, cy - 180, hw, hh)),
-            ("BUBBLY", "POP SPARKLING WINE", (212, 158, 38), pygame.Rect(hr, cy - 180, hw, hh)),
-            ("PARTY", "SHED PARTY BOMB!", (172, 56, 198), pygame.Rect(hl, cy - 82, hw, hh)),
-            ("STORM", "TRICK STORM! +2500", (36, 156, 218), pygame.Rect(hr, cy - 82, hw, hh)),
-            ("MOON", "MOON GRAVITY", (74, 112, 196), pygame.Rect(hl, cy + 16, hw, hh)),
-            ("TURBO", "TURBO SHED SPEED", (204, 102, 38), pygame.Rect(hr, cy + 16, hw, hh)),
-            ("MAGNET", "MAGNET RAILS", (42, 164, 154), pygame.Rect(hl, cy + 114, hw, hh)),
-            ("NO_BAIL", "ZERO BAIL + 3X PTS", (56, 168, 96), pygame.Rect(hr, cy + 114, hw, hh)),
-            ("BACK", "BACK TO BAR", (202, 68, 62), pygame.Rect(cx - 200, cy + 234, 400, 80)),
+            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 110, 440, 76)),
+            ("RESTART", "RESTART RUN", (38, 142, 208), pygame.Rect(cx - 220, cy - 18, 440, 76)),
+            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 74, 440, 76)),
+            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 166, 440, 76)),
         ]
 
         self.over_buttons = [
             ("RETRY", "SKATE AGAIN", (42, 156, 214), pygame.Rect(cx - 220, cy + 180, 440, 88)),
             ("MENU", "MAIN MENU", (88, 96, 116), pygame.Rect(cx - 220, cy + 292, 440, 84)),
         ]
-        self.howto_back_rect = pygame.Rect(cx - 180, self.canvas_h - 165, 360, 82)
 
     def scale_pos(self, pos):
-        """Map screen window coordinates into logical canvas space."""
         if IS_MOBILE or IS_WEB:
             return pygame.math.Vector2(pos[0], pos[1])
         ww, wh = self.screen.get_size()
@@ -396,22 +525,142 @@ class PlasticBoardGame:
         my = (pos[1] - oy) / scale if scale > 0 else pos[1]
         return pygame.math.Vector2(mx, my)
 
-    def start_run(self, mode):
+    def _go_to_menu(self):
+        if self.net:
+            self.net.close()
+        if self.audio:
+            self.audio.update_loops(0.0, 0.0)
+            self.audio.set_audio_vibe("menu", "MENU")
+        self.park = self.levels[self.level_idx]
+        self.board.reset(self.park)
+        self.board.set_custom_config(self.board_cfg)
+        self.active_career_stop = None
+        self.active_ghost_pb = None
+        self.app_state = "MENU"
+
+    def _launch_career_stop(self, stop_idx):
+        stop = TOUR_STOPS[stop_idx % len(TOUR_STOPS)]
+        self.career_mgr.selected_idx = stop["idx"]
+        self.career_mgr.save()
+        self.select_level(stop["level_idx"])
+        mode_map = {
+            "FREE_SKATE": "FREE",
+            "BOARD_MATCH": "BOARD_DUEL",
+            "HEAT_COMP": "HEAT_COMP",
+            "MK_BATTLE": "MK_BATTLE",
+        }
+        run_mode = mode_map.get(stop["mode"], "FREE")
+        self.start_run(run_mode, career_stop_idx=stop["idx"])
+        if run_mode == "BOARD_DUEL" and self.board_mgr is not None:
+            self.board_mgr.opponent_name = stop["boss"]
+            self.board_mgr.rival.name = stop["boss"]
+        self.board.banner_text = f"{stop['title']} - VS {stop['boss'].upper()}"
+        self.board.banner_timer = 2.6
+        self.board.banner_color = stop["color"]
+
+    def _open_replay_theatre(self):
+        gd = load_ghost(self.park.LEVEL_ID)
+        self.replay_pb = GhostPlayback(gd) if gd else None
+        self.replay_t = 0.0
+        self.replay_speed = 1.0
+        self.replay_paused = False
+        self.app_state = "REPLAY"
+
+    def _builder_apply_cell(self, col, row):
+        self.builder_cursor = (col, row)
+        pieces = self.builder_park_data.setdefault("pieces", [])
+        existing = next((p for p in pieces if p["col"] == col and p["row"] == row), None)
+        if existing is not None:
+            if existing["type"] == self.builder_brush:
+                existing["rot"] = (existing["rot"] + 1) % 4
+                self.builder_status = f"Rotated {existing['type']} at ({col},{row})"
+            else:
+                existing["type"] = self.builder_brush
+                existing["rot"] = 0
+                self.builder_status = f"Replaced cell ({col},{row}) with {self.builder_brush}"
+        else:
+            if len(pieces) >= 18:
+                self.builder_status = "Max 18 pieces reached! Clear a cell first."
+                return
+            pieces.append({"type": self.builder_brush, "col": col, "row": row, "rot": 0})
+            self.builder_status = f"Placed {self.builder_brush} at ({col},{row})"
+        self.builder_park_data = normalize_park_data(self.builder_park_data)
+        self.custom_park.set_park_data(self.builder_park_data)
+
+    def _builder_rotate_cell(self, col, row):
+        for p in self.builder_park_data.get("pieces", []):
+            if p["col"] == col and p["row"] == row:
+                p["rot"] = (p["rot"] + 1) % 4
+                self.custom_park.set_park_data(self.builder_park_data)
+                self.builder_status = f"Rotated cell ({col},{row})"
+                return
+
+    def _builder_erase_cell(self, col, row):
+        before = len(self.builder_park_data.get("pieces", []))
+        self.builder_park_data["pieces"] = [
+            p for p in self.builder_park_data.get("pieces", []) if not (p["col"] == col and p["row"] == row)
+        ]
+        if len(self.builder_park_data["pieces"]) != before:
+            self.custom_park.set_park_data(self.builder_park_data)
+            self.builder_status = f"Cleared cell ({col},{row})"
+
+    def start_run(self, mode, from_net=False, keep_heat_mgr=False, career_stop_idx=None, race_ghost=False):
+        if not from_net and self.net and self.net.matched:
+            self.net.close()
+
         self.game_mode = mode
-        prev_moon = getattr(self.board, "cheat_moon_grav", False)
-        prev_turbo = getattr(self.board, "cheat_turbo", False)
-        prev_mag = getattr(self.board, "cheat_magnet_rails", False)
-        prev_nobail = getattr(self.board, "cheat_no_bail", False)
+        if career_stop_idx is not None or not keep_heat_mgr:
+            self.active_career_stop = career_stop_idx
+        self.career_goal_awarded = False
+        if mode == "ENDLESS_RUN":
+            self.park = EndlessDownhillPark()
+        else:
+            self.park = self.levels[self.level_idx]
+
         self.board = Fingerboard(self.park)
-        self.board.cheat_moon_grav = prev_moon
-        self.board.cheat_turbo = prev_turbo
-        self.board.cheat_magnet_rails = prev_mag
-        self.board.cheat_no_bail = prev_nobail
+        self.board.set_custom_config(self.board_cfg)
         if hasattr(self.park, "reset_surprises"):
             self.park.reset_surprises()
         self.park.prop_spin_boost = 0.0
         self.park.plane_wobble = 0.0
-        self.heat_time = 90.0
+
+        self.battle_mgr = None
+        self.board_mgr = None
+        self.endless_mgr = None
+        self.online_free_rival = None
+        if not keep_heat_mgr:
+            self.heat_mgr = None
+
+        self.ghost_rec = GhostRecorder(self.park.LEVEL_ID, self.board_cfg)
+        self.ghost_t = 0.0
+        if race_ghost or (mode in ("SNAKE", "FREE") and not from_net):
+            gd = load_ghost(self.park.LEVEL_ID)
+            self.active_ghost_pb = GhostPlayback(gd) if gd else None
+        else:
+            self.active_ghost_pb = None
+
+        is_online = bool(from_net and self.net and self.net.matched)
+        opp_name = self.net.opponent if is_online else "Rival"
+        opp_cfg = self.net.opponent_board_cfg if is_online else None
+
+        if mode == "HEAT_COMP":
+            if self.heat_mgr is None or self.heat_mgr.heat_idx >= 3:
+                self.heat_mgr = HeatCompManager(self.park.TITLE)
+            self.heat_time = self.heat_mgr.heat_duration
+        elif mode == "MK_BATTLE":
+            self.battle_mgr = BattleArenaManager(self.park, is_online=is_online, opponent_name=opp_name, opponent_cfg=opp_cfg)
+            self.heat_time = self.battle_mgr.time_left
+        elif mode == "BOARD_DUEL":
+            is_h = self.net.is_host if is_online else True
+            self.board_mgr = BoardMatchManager(self.park, is_host=is_h, is_online=is_online, opponent_name=opp_name, opponent_cfg=opp_cfg)
+        elif mode == "ENDLESS_RUN":
+            self.endless_mgr = EndlessRunManager(self.park, self._app_dir())
+        elif mode == "FREE" and is_online:
+            sp = getattr(self.park, "battle_spawns", [(120.0, 120.0, 2.0, -1.5)])[0]
+            self.online_free_rival = RemoteBoardProxy("opp", opp_name, sp[0], sp[1], sp[2], sp[3], opp_cfg, is_ai=False)
+        else:
+            self.heat_time = 90.0
+
         self.active_gate_idx = 0
         self.gates_cleared = 0
         self.snake_chain = 0
@@ -421,87 +670,40 @@ class PlasticBoardGame:
         self.last_two_angle = None
         self.last_two_mid = None
         self.cam.snap_to_board(self.board, self.park)
+        if self.audio:
+            self.audio.set_audio_vibe(self.park.LEVEL_ID, self.game_mode)
         self.app_state = "PLAY"
-
-    def _ensure_shed_bar_for_surprise(self):
-        if self.park.LEVEL_ID != "shed_bar":
-            shed_idx = next((i for i, l in enumerate(self.levels) if l.LEVEL_ID == "shed_bar"), 1)
-            self.select_level(shed_idx)
-            self.start_run(self.game_mode)
-
-    def _activate_hack(self, hid):
-        """Trigger a Shed Bar surprise or toggle a cheat hack cleanly."""
-        if hid == "BACK":
-            self.audio.play_click()
-            self.app_state = "PLAY"
-            return
-
-        if hid == "BIKINI":
-            self._ensure_shed_bar_for_surprise()
-            self.park.drop_bikini(manual=True)
-            self.audio.play_hanger()
-            self.board._add_trick("BIKINI DROP INBOUND!", 300, (255, 118, 196))
-            self.board._spawn_burst(self.park.BIKINI_POS[0], self.park.BIKINI_POS[1], 190.0, (255, 128, 196), 16, 130.0)
-            self.app_state = "PLAY"
-        elif hid == "BUBBLY":
-            self._ensure_shed_bar_for_surprise()
-            self.park.pop_sparkling_wine()
-            self.audio.play_cork()
-            self.board._add_trick("POPPED BUBBLY! (Cork Fly)", 400, (255, 240, 145))
-            bx, by = self.park.BUBBLY_POS
-            self.board._spawn_burst(bx, by, self.park.BUBBLY_H + 14.0, (255, 246, 190), 20, 165.0)
-            self.app_state = "PLAY"
-        elif hid == "PARTY":
-            self._ensure_shed_bar_for_surprise()
-            self.park.drop_bikini(manual=True)
-            self.park.pop_sparkling_wine()
-            self.park.ipa_wobble = 1.0
-            self.audio.play_cork()
-            self.audio.play_glass()
-            self.audio.play_trick()
-            self.board._add_trick("SHED BAR PARTY BOMB!", 1500, (255, 165, 235))
-            self.board._spawn_burst(0.0, -120.0, 120.0, (255, 224, 96), 24, 175.0)
-            self.app_state = "PLAY"
-        elif hid == "STORM":
-            self.board.grinding = False
-            self.board.active_rail = None
-            self.board.airborne = True
-            self.board.vz = max(self.board.vz, 380.0)
-            self.board.trigger_flip(1)
-            self.board.trigger_shuvit(1)
-            self.board.total_score += 2500
-            self.audio.play_trick()
-            self.board._add_trick("HACK TRICK STORM! +2500", 850, (78, 232, 255))
-            self.board._spawn_burst(self.board.x, self.board.y, self.board.z + 18.0, (82, 238, 255), 22, 160.0)
-            self.app_state = "PLAY"
-        elif hid == "MOON":
-            self.board.cheat_moon_grav = not self.board.cheat_moon_grav
-            self.audio.play_hover()
-            self.board.banner_text = f"MOON GRAVITY {'ON' if self.board.cheat_moon_grav else 'OFF'}"
-            self.board.banner_timer = 1.4
-            self.board.banner_color = (120, 210, 255)
-        elif hid == "TURBO":
-            self.board.cheat_turbo = not self.board.cheat_turbo
-            self.audio.play_hover()
-            self.board.banner_text = f"TURBO SHED {'ON' if self.board.cheat_turbo else 'OFF'}"
-            self.board.banner_timer = 1.4
-            self.board.banner_color = (255, 182, 86)
-        elif hid == "MAGNET":
-            self.board.cheat_magnet_rails = not self.board.cheat_magnet_rails
-            self.audio.play_hover()
-            self.board.banner_text = f"MAGNET RAILS {'ON' if self.board.cheat_magnet_rails else 'OFF'}"
-            self.board.banner_timer = 1.4
-            self.board.banner_color = (96, 245, 224)
-        elif hid == "NO_BAIL":
-            self.board.cheat_no_bail = not self.board.cheat_no_bail
-            self.audio.play_hover()
-            self.board.banner_text = "ZERO BAIL + 3X CHEAT ON!" if self.board.cheat_no_bail else "ZERO BAIL OFF"
-            self.board.banner_timer = 1.4
-            self.board.banner_color = (125, 255, 175)
 
     def _finish_heat(self, won=False):
         self.board._bank_combo(self.audio)
         self._challenge_won = won
+        if self.ghost_rec is not None and len(self.ghost_rec.frames) >= 12 and self.game_mode != "ENDLESS_RUN":
+            payload = self.ghost_rec.export_payload(self.board.total_score)
+            if payload:
+                save_ghost(self.park.LEVEL_ID, payload)
+        if self.active_career_stop is not None:
+            won_stop, sc_val = self.career_mgr.check_goal(
+                self.active_career_stop,
+                self.board,
+                self.battle_mgr,
+                self.board_mgr,
+                self.heat_mgr,
+            )
+            if won_stop:
+                self.career_mgr.complete_stop(self.active_career_stop, sc_val)
+                if self.audio:
+                    self.audio.play_trophy()
+                won = True
+                self._challenge_won = True
+
+        if self.game_mode == "ENDLESS_RUN" and self.endless_mgr is not None:
+            self.endless_mgr._finish_record(self.board)
+        elif self.game_mode == "HEAT_COMP" and self.heat_mgr is not None:
+            self.heat_mgr.record_heat(self.board.total_score)
+            self.audio.update_loops(0.0, 0.0)
+            self.app_state = "HEAT_WAIT"
+            return
+
         skey = self._score_key(self.game_mode)
         if self.board.total_score > self.high_scores.get(skey, 0):
             self.high_scores[skey] = self.board.total_score
@@ -515,22 +717,126 @@ class PlasticBoardGame:
             self.board.charging_pop = True
             self.board.pop_charge = 0.72
             if not self.board.airborne:
-                self.board.pop_ollie(1.0, self.audio)
+                if self.board.pop_ollie(1.0, self.audio):
+                    self.gamepad.rumble("pop")
         elif pad_id == "FLIP":
             if not self.board.airborne and not self.board.grinding:
                 self.board.pop_ollie(0.95, self.audio)
+                self.gamepad.rumble("pop")
             self.board.trigger_flip(1)
         elif pad_id == "SHUV":
             if not self.board.airborne and not self.board.grinding:
                 self.board.pop_ollie(0.95, self.audio)
+                self.gamepad.rumble("pop")
             self.board.trigger_shuvit(1)
-        elif pad_id == "MANUAL":
-            pass
 
     def _handle_pad_release(self, pid):
         pad_id = self.pad_holds.pop(pid, None)
         if pad_id == "POP":
             self.board.charging_pop = False
+
+    def _step_designer_field(self, field, delta):
+        cfg = self.board_cfg
+        if field == "preset":
+            names = [p["name"] for p in PRESET_PROFILES]
+            cur = names.index(cfg.get("name")) if cfg.get("name") in names else 0
+            nxt = (cur + delta) % len(PRESET_PROFILES)
+            self.board_cfg = normalize_board_config(PRESET_PROFILES[nxt])
+        elif field == "deck_idx":
+            cfg["deck_idx"] = (cfg["deck_idx"] + delta) % len(DECK_COLORS)
+        elif field == "ply_idx":
+            cfg["ply_idx"] = (cfg["ply_idx"] + delta) % len(PLY_COLORS)
+        elif field == "grip_style":
+            idx = GRIP_STYLES.index(cfg["grip_style"]) if cfg["grip_style"] in GRIP_STYLES else 0
+            cfg["grip_style"] = GRIP_STYLES[(idx + delta) % len(GRIP_STYLES)]
+        elif field == "grip_idx":
+            cfg["grip_idx"] = (cfg["grip_idx"] + delta) % len(GRIP_COLORS)
+        elif field == "graphic":
+            idx = GRAPHIC_STYLES.index(cfg["graphic"]) if cfg["graphic"] in GRAPHIC_STYLES else 0
+            cfg["graphic"] = GRAPHIC_STYLES[(idx + delta) % len(GRAPHIC_STYLES)]
+        elif field == "truck_idx":
+            cfg["truck_idx"] = (cfg["truck_idx"] + delta) % len(TRUCK_FINISHES)
+        elif field == "wheel_idx":
+            cfg["wheel_idx"] = (cfg["wheel_idx"] + delta) % len(WHEEL_COLORS)
+        elif field == "tune_idx":
+            cfg["tune_idx"] = (cfg["tune_idx"] + delta) % len(STAT_TUNES)
+        self.board.set_custom_config(self.board_cfg)
+
+    def _move_menu_focus(self, dx, dy):
+        """2D spatial focus solver across Park Tabs and Menu Buttons for Keyboard/Gamepad."""
+        items = [("TAB", i, r) for i, r in self.level_tabs] + [("BTN", j, r) for j, (_, _, _, r) in enumerate(self.menu_buttons)]
+        if not items:
+            return
+        cur_idx = 0
+        for idx, (k, arg, _) in enumerate(items):
+            if (k, arg) == self.menu_focus:
+                cur_idx = idx
+                break
+        _, _, cr = items[cur_idx]
+        cx0, cy0 = cr.centerx, cr.centery
+
+        best_i = cur_idx
+        best_score = 1e9
+        for idx, (_, _, r) in enumerate(items):
+            if idx == cur_idx:
+                continue
+            vx = r.centerx - cx0
+            vy = r.centery - cy0
+            if dx != 0:
+                if abs(vy) > 28 or vx * dx <= 4:
+                    continue
+                sc = abs(vx) + abs(vy) * 4.0
+            else:
+                if vy * dy <= 10:
+                    continue
+                sc = abs(vy) * 2.2 + abs(vx) * 0.55
+            if sc < best_score:
+                best_score = sc
+                best_i = idx
+
+        # Wrap smoothly across rows / top-to-bottom when at edge
+        if best_i == cur_idx:
+            if dx != 0:
+                same_row = [idx for idx, (_, _, r) in enumerate(items) if abs(r.centery - cy0) <= 28]
+                if len(same_row) > 1:
+                    same_row.sort(key=lambda i: items[i][2].centerx)
+                    pos = same_row.index(cur_idx)
+                    best_i = same_row[(pos + dx) % len(same_row)]
+            elif dy != 0:
+                same_x = sorted(range(len(items)), key=lambda i: (items[i][2].centery, abs(items[i][2].centerx - cx0)))
+                best_i = same_x[0] if dy > 0 else same_x[-1]
+
+        self.menu_focus = (items[best_i][0], items[best_i][1])
+
+    def _activate_menu_focus(self):
+        kind, arg = self.menu_focus
+        if kind == "TAB":
+            self.select_level(arg)
+        elif 0 <= arg < len(self.menu_buttons):
+            self._trigger_menu_action(self.menu_buttons[arg][0])
+
+    def _trigger_menu_action(self, bid):
+        if bid in ("SNAKE", "HEAT_COMP", "CHALLENGE", "ENDLESS_RUN", "MK_BATTLE", "BOARD_DUEL", "FREE"):
+            self.start_run(bid)
+        elif bid == "CAREER":
+            self.app_state = "CAREER"
+        elif bid == "PARK_BUILDER":
+            self.builder_status = ""
+            self.app_state = "PARK_BUILDER"
+        elif bid == "REPLAY":
+            self._open_replay_theatre()
+        elif bid == "ONLINE":
+            self.app_state = "ONLINE_MENU"
+        elif bid == "DESIGNER":
+            self.app_state = "DESIGNER"
+        elif bid == "LORE":
+            self.app_state = "LORE"
+        elif bid == "CAM":
+            self.cam.cycle_mode()
+        elif bid == "MUTE":
+            self.audio.set_muted(not self.audio.muted)
+        elif bid == "STEREO":
+            self._toggle_stereo_rg()
 
     def _on_pointer_down(self, pid, pos):
         mx, my = pos.x, pos.y
@@ -539,29 +845,182 @@ class PlasticBoardGame:
         if self.app_state == "MENU":
             for lidx, rect in self.level_tabs:
                 if rect.collidepoint(mx, my):
+                    self.menu_focus = ("TAB", lidx)
                     self.audio.play_click()
                     self.select_level(lidx)
                     return
-            for bid, _, _, rect in self.menu_buttons:
+            for bidx, (bid, _, _, rect) in enumerate(self.menu_buttons):
                 if rect.collidepoint(mx, my):
+                    self.menu_focus = ("BTN", bidx)
                     self.audio.play_click()
-                    if bid in ("SNAKE", "CHALLENGE", "FREE"):
-                        self.start_run(bid)
-                    elif bid == "HOWTO":
-                        self.app_state = "HOWTO"
-                    elif bid == "CAM":
-                        self.cam.cycle_mode()
-                    elif bid == "MUTE":
-                        self.audio.set_muted(not self.audio.muted)
-                    elif bid == "STEREO":
-                        self._toggle_stereo_rg()
+                    self._trigger_menu_action(bid)
                     return
             return
 
-        if self.app_state == "HOWTO":
-            if self.howto_back_rect.collidepoint(mx, my):
-                self.audio.play_click()
-                self.app_state = "MENU"
+        if self.app_state == "DESIGNER":
+            for kind, arg, rect in self._screen_hitboxes:
+                if rect.collidepoint(mx, my):
+                    if kind == "row_prev":
+                        self.audio.play_click()
+                        self._step_designer_field(arg, -1)
+                        return
+                    if kind == "row_next":
+                        self.audio.play_click()
+                        self._step_designer_field(arg, 1)
+                        return
+                    if kind == "RANDOM":
+                        self.audio.play_trick()
+                        self.board_cfg = {
+                            "name": "CUSTOM STREET 27",
+                            "deck_idx": random.randrange(len(DECK_COLORS)),
+                            "ply_idx": random.randrange(len(PLY_COLORS)),
+                            "grip_style": random.choice(GRIP_STYLES),
+                            "grip_idx": random.randrange(len(GRIP_COLORS)),
+                            "graphic": random.choice(GRAPHIC_STYLES),
+                            "truck_idx": random.randrange(len(TRUCK_FINISHES)),
+                            "wheel_idx": random.randrange(len(WHEEL_COLORS)),
+                            "tune_idx": random.randrange(len(STAT_TUNES)),
+                        }
+                        self.board.set_custom_config(self.board_cfg)
+                        return
+                    if kind == "SAVE":
+                        self.audio.play_click()
+                        self.board_cfg = save_board_config(self._app_dir(), self.board_cfg)
+                        self.board.set_custom_config(self.board_cfg)
+                        self.app_state = "MENU"
+                        return
+            for kind, arg, rect in self._screen_hitboxes:
+                if kind == "row_focus" and rect.collidepoint(mx, my):
+                    self.designer_focus_row = arg
+                    self.audio.play_hover()
+                    return
+            return
+
+        if self.app_state == "CAREER":
+            for kind, arg, rect in self._screen_hitboxes:
+                if rect.collidepoint(mx, my):
+                    self.audio.play_click()
+                    if kind == "select_stop":
+                        if self.career_mgr.selected_idx == arg:
+                            self._launch_career_stop(arg)
+                        else:
+                            self.career_mgr.selected_idx = arg
+                    elif kind == "LAUNCH":
+                        self._launch_career_stop(self.career_mgr.selected_idx)
+                    elif kind == "BACK":
+                        self.app_state = "MENU"
+                    return
+            return
+
+        if self.app_state == "PARK_BUILDER":
+            for kind, arg, rect in self._screen_hitboxes:
+                if rect.collidepoint(mx, my):
+                    if kind == "cell":
+                        self.audio.play_click()
+                        self._builder_apply_cell(arg[0], arg[1])
+                    elif kind == "brush":
+                        self.audio.play_hover()
+                        self.builder_brush = arg
+                        self.builder_status = f"Brush: {arg}"
+                    elif kind == "ROTATE":
+                        self.audio.play_click()
+                        self._builder_rotate_cell(*self.builder_cursor)
+                    elif kind == "ERASE":
+                        self.audio.play_click()
+                        self._builder_erase_cell(*self.builder_cursor)
+                    elif kind == "TEMPLATE":
+                        self.audio.play_trick()
+                        self.builder_tpl_idx = (self.builder_tpl_idx + 1) % len(PARK_TEMPLATES)
+                        tpl = PARK_TEMPLATES[self.builder_tpl_idx]
+                        self.builder_park_data = normalize_park_data(tpl)
+                        self.custom_park.set_park_data(self.builder_park_data)
+                        self.builder_status = f"Loaded Template: {tpl['name']}"
+                    elif kind == "CLEAR_ALL":
+                        self.audio.play_bail()
+                        self.builder_park_data["pieces"] = []
+                        self.custom_park.set_park_data(self.builder_park_data)
+                        self.builder_status = "Cleared all pieces"
+                    elif kind == "SAVE_PARK":
+                        self.audio.play_trophy()
+                        self.builder_park_data = save_custom_park_data(self.builder_park_data)
+                        self.custom_park.set_park_data(self.builder_park_data)
+                        self.builder_status = "Saved to custom_park.json!"
+                    elif kind == "PLAY_TEST":
+                        self.audio.play_click()
+                        self.builder_park_data = save_custom_park_data(self.builder_park_data)
+                        self.custom_park.set_park_data(self.builder_park_data)
+                        self.select_level(5)
+                        self.start_run("FREE")
+                    elif kind == "SHARE_IRC":
+                        self.audio.play_click()
+                        self.builder_park_data = save_custom_park_data(self.builder_park_data)
+                        self.custom_park.set_park_data(self.builder_park_data)
+                        self.select_level(5)
+                        if self.net and self.net.matched:
+                            self.net.send_action({"cmd": "custom_park", "park": pack_custom_park(self.builder_park_data)})
+                            self.builder_status = f"Sent '{self.builder_park_data['name']}' to {self.net.opponent}!"
+                        else:
+                            self.pending_custom_park_share = True
+                            self.online_match_type = "FREE"
+                            self.app_state = "ONLINE_MENU"
+                    elif kind == "BACK":
+                        self.audio.play_click()
+                        self.builder_park_data = save_custom_park_data(self.builder_park_data)
+                        self.custom_park.set_park_data(self.builder_park_data)
+                        self.app_state = "MENU"
+                    return
+            return
+
+        if self.app_state == "REPLAY":
+            for kind, arg, rect in self._screen_hitboxes:
+                if rect.collidepoint(mx, my):
+                    self.audio.play_click()
+                    if kind == "PLAY_PAUSE":
+                        self.replay_paused = not self.replay_paused
+                    elif kind == "SPEED":
+                        speeds = (0.5, 1.0, 2.0)
+                        idx = speeds.index(self.replay_speed) if self.replay_speed in speeds else 1
+                        self.replay_speed = speeds[(idx + 1) % len(speeds)]
+                    elif kind == "CAM":
+                        self.cam.cycle_mode()
+                    elif kind == "NEXT_PARK":
+                        self.select_level(self.level_idx + 1)
+                        self._open_replay_theatre()
+                    elif kind == "RACE_GHOST":
+                        self.start_run("FREE", race_ghost=True)
+                    elif kind == "scrub" and self.replay_pb and self.replay_pb.frames:
+                        frac = max(0.0, min(1.0, (mx - rect.x) / max(1.0, rect.w)))
+                        self.replay_t = frac * self.replay_pb.duration
+                    elif kind == "BACK":
+                        self._go_to_menu()
+                    return
+            return
+
+        if self.app_state == "LORE":
+            for kind, arg, rect in self._screen_hitboxes:
+                if rect.collidepoint(mx, my):
+                    self.audio.play_click()
+                    if kind == "lore_tab":
+                        self.lore_tab = arg
+                    elif kind == "BACK":
+                        self.app_state = "MENU"
+                    return
+            return
+
+        if self.app_state == "HEAT_WAIT":
+            for kind, _arg, rect in self._screen_hitboxes:
+                if rect.collidepoint(mx, my):
+                    self.audio.play_click()
+                    if kind == "NEXT_HEAT":
+                        self.start_run("HEAT_COMP", keep_heat_mgr=True)
+                    elif kind == "MENU":
+                        self.heat_mgr = None
+                        self.app_state = "MENU"
+                    return
+            return
+
+        if self.app_state in ("ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING"):
+            self._handle_online_click(mx, my)
             return
 
         if self.app_state == "PAUSED":
@@ -570,23 +1029,12 @@ class PlasticBoardGame:
                     self.audio.play_click()
                     if bid == "RESUME":
                         self.app_state = "PLAY"
-                    elif bid == "HACKS":
-                        self.app_state = "HACKS"
                     elif bid == "RESTART":
                         self.start_run(self.game_mode)
                     elif bid == "CAM":
                         self.cam.cycle_mode()
                     elif bid == "MENU":
-                        self.audio.update_loops(0.0, 0.0)
-                        self.app_state = "MENU"
-                    return
-            return
-
-        if self.app_state == "HACKS":
-            for bid, _, _, rect in self.hacks_buttons:
-                if rect.collidepoint(mx, my):
-                    self.audio.play_click()
-                    self._activate_hack(bid)
+                        self._go_to_menu()
                     return
             return
 
@@ -597,11 +1045,11 @@ class PlasticBoardGame:
                     if bid == "RETRY":
                         self.start_run(self.game_mode)
                     elif bid == "MENU":
-                        self.app_state = "MENU"
+                        self._go_to_menu()
                     return
             return
 
-        # PLAY state HUD & Pads
+        # PLAY state HUD & Touch Pads
         for bid, rect in self.hud_buttons:
             if rect.collidepoint(mx, my):
                 self.audio.play_click()
@@ -618,10 +1066,12 @@ class PlasticBoardGame:
                 elif bid == "PAUSE":
                     self.audio.update_loops(0.0, 0.0)
                     self.app_state = "PAUSED"
-                elif bid == "HACKS":
-                    self.audio.update_loops(0.0, 0.0)
-                    self.app_state = "HACKS"
                 return
+
+        if self.game_mode == "MK_BATTLE" and self.battle_mgr and self.use_item_btn_rect.collidepoint(mx, my):
+            if self.battle_mgr.use_player_item(self.board, self.audio, self.net):
+                self.gamepad.rumble("pop", 0.9)
+            return
 
         if self.show_touch_pads:
             for pad_id, _, _, rect in self.touch_pads:
@@ -629,7 +1079,6 @@ class PlasticBoardGame:
                     self._handle_pad_press(pid, pad_id)
                     return
 
-        # Otherwise register playfield riding pointer!
         self.pointers[pid] = {
             "start": (mx, my),
             "pos": (mx, my),
@@ -643,41 +1092,95 @@ class PlasticBoardGame:
             self.last_two_mid = ((pts[0][0] + pts[1][0]) * 0.5, (pts[0][1] + pts[1][1]) * 0.5)
             self.last_two_angle = math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0])
 
+    def _start_irc_connect(self, is_host, room_name):
+        mt_irc = {"BOARD_DUEL": "BOARD", "MK_BATTLE": "BATTLE", "FREE": "FREESKATE"}.get(self.online_match_type, "BOARD")
+        nick = os.environ.get("USER", "ToolDude")
+        self.app_state = "NET_CONNECTING"
+        self.net.connect(
+            username=nick,
+            is_host=is_host,
+            room_name=room_name or "shedbar",
+            mode="PLAY",
+            match_type=mt_irc,
+            level_idx=self.level_idx,
+            board_cfg=self.board_cfg,
+        )
+
+    def _handle_online_click(self, mx, my):
+        for kind, arg, rect in self._screen_hitboxes:
+            if not rect.collidepoint(mx, my):
+                continue
+            self.audio.play_click()
+            if self.app_state == "ONLINE_MENU":
+                if kind == "set_mt":
+                    self.online_match_type = arg
+                elif kind == "lvl_prev":
+                    self.select_level(self.level_idx - 1)
+                elif kind == "lvl_next":
+                    self.select_level(self.level_idx + 1)
+                elif kind == "HOST":
+                    self.irc_prompt_is_host = True
+                    self.app_state = "ROOM_PROMPT"
+                elif kind == "JOIN":
+                    self.irc_prompt_is_host = False
+                    self.app_state = "ROOM_PROMPT"
+                elif kind == "BROWSE":
+                    self.irc_browser_rooms = []
+                    self.irc_browser_err = ""
+                    self.irc_browser_loading = True
+                    self.app_state = "SERVER_BROWSER"
+                    self.net.connect(os.environ.get("USER", "ToolDude"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
+                elif kind == "BACK":
+                    self.net.close()
+                    self.app_state = "MENU"
+            elif self.app_state == "ROOM_PROMPT":
+                if kind == "preset_room":
+                    self.irc_room_input = arg
+                elif kind == "CONNECT":
+                    self._start_irc_connect(self.irc_prompt_is_host, self.irc_room_input)
+                elif kind == "BACK":
+                    self.app_state = "ONLINE_MENU"
+            elif self.app_state == "SERVER_BROWSER":
+                if kind == "join_room":
+                    self._start_irc_connect(False, arg)
+                elif kind == "REFRESH":
+                    self.irc_browser_rooms = []
+                    self.irc_browser_err = ""
+                    self.irc_browser_loading = True
+                    self.net.connect(os.environ.get("USER", "ToolDude"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
+                elif kind == "BACK":
+                    self.net.close()
+                    self.app_state = "ONLINE_MENU"
+            elif self.app_state == "NET_CONNECTING":
+                if kind == "CANCEL":
+                    self.net.close()
+                    self.app_state = "ONLINE_MENU"
+            return
+
     def _on_pointer_move(self, pid, pos):
         mx, my = pos.x, pos.y
         self.mouse_pos = pygame.math.Vector2(mx, my)
         p = self.pointers.get(pid)
         if p is None:
             return
-        p["prev"] = p["pos"]
         p["pos"] = (mx, my)
         p["hist"].append((mx, my, self.t_sec))
 
-        # Detect crisp flick gestures over recent ~100ms window
-        if len(p["hist"]) >= 2 and not p["flicked"]:
+        if self.app_state == "PLAY" and not p["flicked"] and len(p["hist"]) >= 2:
             ox, oy, ot = p["hist"][0]
             dt = max(0.016, self.t_sec - ot)
-            if dt <= 0.16:
-                dx = mx - ox
-                dy = my - oy
-                vx = dx / dt
-                vy = dy / dt
-                # Upward flick -> Ollie Pop!
-                if not self.board.airborne and vy < -540.0 and dy < -26.0:
-                    p["flicked"] = True
-                    power = clamp(abs(vy) / 850.0, 0.85, 1.28)
-                    self.board.pop_ollie(power, self.audio)
-                    # Diagonal flick simultaneously adds flip!
-                    if abs(vx) > 420.0:
-                        self.board.trigger_flip(1 if vx > 0.0 else -1)
-                # Mid-air side flick -> Kickflip / Heelflip!
-                elif self.board.airborne and abs(vx) > 580.0 and abs(dx) > 28.0:
-                    p["flicked"] = True
-                    self.board.trigger_flip(1 if vx > 0.0 else -1)
-                # Mid-air downward flick -> Pop Shuvit!
-                elif self.board.airborne and vy > 560.0 and dy > 26.0:
-                    p["flicked"] = True
-                    self.board.trigger_shuvit(1)
+            dx = mx - ox
+            dy = my - oy
+            vy = dy / dt
+            vx = dx / dt
+            if not self.board.airborne and vy < -760.0 and dy < -32.0:
+                p["flicked"] = True
+                power = clamp(abs(vy) / 1400.0, 0.78, 1.32)
+                if self.board.pop_ollie(power, self.audio, nollie=(len(self.pointers) >= 2)):
+                    self.gamepad.rumble("pop")
+            elif self.board.airborne and abs(vx) > 680.0 and abs(dx) > 36.0 and dt < 0.25:
+                p["flicked"] = True
+                self.board.trigger_flip(1 if vx > 0 else -1)
 
     def _on_pointer_up(self, pid, pos):
         if pid in self.pad_holds:
@@ -685,15 +1188,200 @@ class PlasticBoardGame:
             return
         p = self.pointers.pop(pid, None)
         if p is not None and not p["flicked"] and len(p["hist"]) >= 2:
-            # Release flick check for quick snap ollie
             ox, oy, ot = p["hist"][0]
             dt = max(0.016, self.t_sec - ot)
             dy = pos.y - oy
             if dt <= 0.18 and dy / dt < -460.0 and dy < -20.0 and not self.board.airborne:
-                self.board.pop_ollie(1.0, self.audio)
+                if self.board.pop_ollie(1.0, self.audio):
+                    self.gamepad.rumble("pop")
         if len(self.pointers) < 2:
             self.last_two_angle = None
             self.last_two_mid = None
+
+    def _handle_gamepad_actions(self, actions):
+        for act in actions:
+            if act == "device_changed":
+                self._sdl_modal_key = None
+                continue
+            if act == "camera":
+                self.cam.cycle_mode()
+                self.audio.play_hover()
+                continue
+            if act == "stereo_toggle":
+                self._toggle_stereo_rg()
+                self.audio.play_hover()
+                continue
+            if act == "pause":
+                if self.app_state == "PLAY":
+                    self.audio.update_loops(0.0, 0.0)
+                    self.app_state = "PAUSED"
+                elif self.app_state == "PAUSED":
+                    self.app_state = "PLAY"
+                continue
+
+            if self.app_state == "MENU":
+                if act == "nav_down":
+                    self._move_menu_focus(0, 1)
+                    self.audio.play_hover()
+                elif act == "nav_up":
+                    self._move_menu_focus(0, -1)
+                    self.audio.play_hover()
+                elif act == "nav_right":
+                    self._move_menu_focus(1, 0)
+                    self.audio.play_hover()
+                elif act == "nav_left":
+                    self._move_menu_focus(-1, 0)
+                    self.audio.play_hover()
+                elif act == "next_tab":
+                    self.select_level(self.level_idx + 1)
+                    self.audio.play_click()
+                elif act == "prev_tab":
+                    self.select_level(self.level_idx - 1)
+                    self.audio.play_click()
+                elif act == "confirm":
+                    self.audio.play_click()
+                    self._activate_menu_focus()
+                elif act == "back":
+                    self.select_level(self.level_idx + 1)
+                    self.audio.play_click()
+                continue
+
+            if self.app_state == "DESIGNER":
+                fields = ("preset", "deck_idx", "ply_idx", "grip_style", "grip_idx", "graphic", "truck_idx", "wheel_idx", "tune_idx")
+                if act == "nav_up":
+                    self.designer_focus_row = (self.designer_focus_row - 1) % len(fields)
+                    self.audio.play_hover()
+                elif act == "nav_down":
+                    self.designer_focus_row = (self.designer_focus_row + 1) % len(fields)
+                    self.audio.play_hover()
+                elif act in ("nav_left", "prev_tab"):
+                    self._step_designer_field(fields[self.designer_focus_row], -1)
+                    self.audio.play_click()
+                elif act in ("nav_right", "next_tab"):
+                    self._step_designer_field(fields[self.designer_focus_row], 1)
+                    self.audio.play_click()
+                elif act in ("confirm", "back"):
+                    self.board_cfg = save_board_config(self._app_dir(), self.board_cfg)
+                    self.board.set_custom_config(self.board_cfg)
+                    self.audio.play_click()
+                    self.app_state = "MENU"
+                continue
+
+            if self.app_state == "CAREER":
+                if act == "nav_up":
+                    self.career_mgr.selected_idx = max(0, self.career_mgr.selected_idx - 1)
+                    self.audio.play_hover()
+                elif act == "nav_down":
+                    self.career_mgr.selected_idx = min(self.career_mgr.unlocked_idx, self.career_mgr.selected_idx + 1)
+                    self.audio.play_hover()
+                elif act == "confirm":
+                    self.audio.play_click()
+                    self._launch_career_stop(self.career_mgr.selected_idx)
+                elif act == "back":
+                    self.audio.play_click()
+                    self.app_state = "MENU"
+                continue
+
+            if self.app_state == "PARK_BUILDER":
+                cx_b, cy_b = self.builder_cursor
+                if act == "nav_left":
+                    self.builder_cursor = (max(0, cx_b - 1), cy_b)
+                    self.audio.play_hover()
+                elif act == "nav_right":
+                    self.builder_cursor = (min(6, cx_b + 1), cy_b)
+                    self.audio.play_hover()
+                elif act == "nav_up":
+                    self.builder_cursor = (cx_b, max(0, cy_b - 1))
+                    self.audio.play_hover()
+                elif act == "nav_down":
+                    self.builder_cursor = (cx_b, min(8, cy_b + 1))
+                    self.audio.play_hover()
+                elif act == "confirm":
+                    self.audio.play_click()
+                    self._builder_apply_cell(cx_b, cy_b)
+                elif act in ("next_tab", "prev_tab"):
+                    from park_builder import PIECE_ORDER
+                    step_b = 1 if act == "next_tab" else -1
+                    idx = PIECE_ORDER.index(self.builder_brush) if self.builder_brush in PIECE_ORDER else 0
+                    self.builder_brush = PIECE_ORDER[(idx + step_b) % len(PIECE_ORDER)]
+                    self.audio.play_hover()
+                elif act == "kickflip":
+                    self._builder_rotate_cell(cx_b, cy_b)
+                elif act == "back":
+                    self.builder_park_data = save_custom_park_data(self.builder_park_data)
+                    self.custom_park.set_park_data(self.builder_park_data)
+                    self.audio.play_click()
+                    self.app_state = "MENU"
+                continue
+
+            if self.app_state == "REPLAY":
+                if act == "confirm":
+                    self.replay_paused = not self.replay_paused
+                    self.audio.play_click()
+                elif act in ("next_tab", "prev_tab"):
+                    self.select_level(self.level_idx + (1 if act == "next_tab" else -1))
+                    self._open_replay_theatre()
+                elif act == "back":
+                    self.audio.play_click()
+                    self._go_to_menu()
+                continue
+
+            if self.app_state == "LORE":
+                if act in ("nav_left", "nav_right", "prev_tab", "next_tab"):
+                    self.lore_tab = 1 - self.lore_tab
+                    self.audio.play_click()
+                elif act in ("back", "confirm"):
+                    self.audio.play_click()
+                    self.app_state = "MENU"
+                continue
+
+            if self.app_state == "HEAT_WAIT":
+                if act == "confirm" and self.heat_mgr and self.heat_mgr.heat_idx < 3:
+                    self.start_run("HEAT_COMP", keep_heat_mgr=True)
+                elif act == "back":
+                    self.heat_mgr = None
+                    self.app_state = "MENU"
+                continue
+
+            if self.app_state in ("PAUSED", "HEAT_OVER"):
+                if act == "confirm":
+                    if self.app_state == "PAUSED":
+                        self.app_state = "PLAY"
+                    else:
+                        self.start_run(self.game_mode)
+                elif act == "back":
+                    self._go_to_menu()
+                continue
+
+            if self.app_state == "PLAY":
+                if act == "ollie":
+                    if not self.board.airborne or self.board.grinding:
+                        if self.board.pop_ollie(1.05, self.audio):
+                            self.gamepad.rumble("pop")
+                elif act == "item" and self.game_mode == "MK_BATTLE" and self.battle_mgr and self.battle_mgr.player_item:
+                    if self.battle_mgr.use_player_item(self.board, self.audio, self.net):
+                        self.gamepad.rumble("pop", 0.9)
+                elif act == "kickflip":
+                    if not self.board.airborne and not self.board.grinding:
+                        self.board.pop_ollie(0.95, self.audio)
+                        self.gamepad.rumble("pop")
+                    self.board.trigger_flip(1)
+                elif act == "heelflip":
+                    if not self.board.airborne and not self.board.grinding:
+                        self.board.pop_ollie(0.95, self.audio)
+                        self.gamepad.rumble("pop")
+                    self.board.trigger_flip(-1)
+                elif act == "shuvit":
+                    if not self.board.airborne and not self.board.grinding:
+                        self.board.pop_ollie(0.95, self.audio)
+                        self.gamepad.rumble("pop")
+                    self.board.trigger_shuvit(1)
+                elif act == "reset":
+                    sx, sy, sz, syaw = self.park.SPAWN_POSE
+                    self.board.x, self.board.y, self.board.z, self.board.yaw = sx, sy, sz, syaw
+                    self.board.vx = self.board.vy = self.board.vz = 0.0
+                    self.board.grinding = False
+                    self.board.airborne = False
 
     def _process_events(self):
         for event in pygame.event.get():
@@ -701,25 +1389,25 @@ class PlasticBoardGame:
                 self.running = False
                 return
 
+            if self.gamepad is not None:
+                gp_acts = self.gamepad.process_event(event)
+                if gp_acts:
+                    self._handle_gamepad_actions(gp_acts)
+
             if event.type == VIDEORESIZE and not IS_MOBILE and not IS_WEB:
                 self.screen = pygame.display.set_mode((max(320, event.w), max(420, event.h)), RESIZABLE | DOUBLEBUF)
-
             elif event.type == getattr(pygame, "FINGERDOWN", 1792):
                 pos = self.scale_pos((event.x * self.screen.get_width(), event.y * self.screen.get_height()))
                 self._on_pointer_down(f"f:{event.finger_id}", pos)
-
             elif event.type == getattr(pygame, "FINGERMOTION", 1792):
                 pos = self.scale_pos((event.x * self.screen.get_width(), event.y * self.screen.get_height()))
                 self._on_pointer_move(f"f:{event.finger_id}", pos)
-
             elif event.type == getattr(pygame, "FINGERUP", 1793):
                 pos = self.scale_pos((event.x * self.screen.get_width(), event.y * self.screen.get_height()))
                 self._on_pointer_up(f"f:{event.finger_id}", pos)
-
             elif event.type == MOUSEBUTTONDOWN and getattr(event, "button", 1) == 1:
                 if not getattr(event, "touch", False):
                     self._on_pointer_down("mouse", self.scale_pos(event.pos))
-
             elif event.type == MOUSEMOTION:
                 if not getattr(event, "touch", False):
                     pos = self.scale_pos(event.pos)
@@ -727,55 +1415,185 @@ class PlasticBoardGame:
                         self._on_pointer_move("mouse", pos)
                     else:
                         self.mouse_pos = pos
-
             elif event.type == MOUSEBUTTONUP and getattr(event, "button", 1) == 1:
                 if not getattr(event, "touch", False):
                     self._on_pointer_up("mouse", self.scale_pos(event.pos))
-
             elif event.type == KEYDOWN:
-                self._on_keydown(event.key)
+                self._on_keydown(event.key, getattr(event, "unicode", ""))
             elif event.type == KEYUP:
                 self._on_keyup(event.key)
 
-    def _on_keydown(self, key):
-        if key == K_ESCAPE or key == K_p:
+    def _on_keydown(self, key, uni=""):
+        if self.app_state == "ROOM_PROMPT":
+            if key == K_ESCAPE:
+                self.app_state = "ONLINE_MENU"
+            elif key == K_RETURN:
+                self._start_irc_connect(self.irc_prompt_is_host, self.irc_room_input)
+            elif key == K_BACKSPACE:
+                self.irc_room_input = self.irc_room_input[:-1]
+            elif uni and uni.isalnum() and len(self.irc_room_input) < 16:
+                self.irc_room_input += uni.lower()
+            return
+
+        if key == K_ESCAPE or (key == K_p and self.app_state != "ROOM_PROMPT"):
             if self.app_state == "PLAY":
                 self.audio.update_loops(0.0, 0.0)
                 self.app_state = "PAUSED"
-            elif self.app_state in ("PAUSED", "HACKS"):
+            elif self.app_state == "PAUSED":
                 self.app_state = "PLAY"
-            elif self.app_state == "HOWTO":
+            elif self.app_state in ("LORE", "CAREER", "ONLINE_MENU", "SERVER_BROWSER"):
+                if self.net and self.app_state in ("ONLINE_MENU", "SERVER_BROWSER"):
+                    self.net.close()
+                self.app_state = "MENU" if self.app_state in ("LORE", "CAREER", "ONLINE_MENU") else "ONLINE_MENU"
+            elif self.app_state == "PARK_BUILDER":
+                self.builder_park_data = save_custom_park_data(self.builder_park_data)
+                self.custom_park.set_park_data(self.builder_park_data)
                 self.app_state = "MENU"
-            return
-
-        if key == K_h and self.app_state in ("PLAY", "HACKS"):
-            self.audio.update_loops(0.0, 0.0)
-            self.app_state = "HACKS" if self.app_state == "PLAY" else "PLAY"
+            elif self.app_state == "REPLAY":
+                self._go_to_menu()
+            elif self.app_state == "DESIGNER":
+                self.board_cfg = save_board_config(self._app_dir(), self.board_cfg)
+                self.board.set_custom_config(self.board_cfg)
+                self.app_state = "MENU"
+            elif self.app_state == "NET_CONNECTING":
+                self.net.close()
+                self.app_state = "ONLINE_MENU"
+            elif self.app_state == "HEAT_WAIT":
+                self.heat_mgr = None
+                self.app_state = "MENU"
             return
 
         if key == K_c:
             self.cam.cycle_mode()
             self.audio.play_hover()
             return
-
         if key == K_v:
             self._toggle_stereo_rg()
             self.audio.play_hover()
             return
-
         if key in (K_LEFTBRACKET, K_MINUS) and self.stereo_rg:
             self._adjust_stereo_depth(-0.15)
             self.audio.play_click()
             return
-
         if key in (K_RIGHTBRACKET, K_EQUALS) and self.stereo_rg:
             self._adjust_stereo_depth(0.15)
             self.audio.play_click()
             return
 
+        if self.app_state == "MENU":
+            if key in (K_DOWN, K_s):
+                self._move_menu_focus(0, 1)
+                self.audio.play_hover()
+            elif key in (K_UP, K_w):
+                self._move_menu_focus(0, -1)
+                self.audio.play_hover()
+            elif key in (K_RIGHT, K_d):
+                self._move_menu_focus(1, 0)
+                self.audio.play_hover()
+            elif key in (K_LEFT, K_a):
+                self._move_menu_focus(-1, 0)
+                self.audio.play_hover()
+            elif key == K_TAB:
+                self.menu_focus = ("BTN", (self.menu_focus[1] + 1) % len(self.menu_buttons)) if self.menu_focus[0] == "BTN" else ("BTN", 0)
+                self.audio.play_hover()
+            elif key == K_q:
+                self.select_level(self.level_idx - 1)
+                self.audio.play_click()
+            elif key == K_e:
+                self.select_level(self.level_idx + 1)
+                self.audio.play_click()
+            elif key in (K_1, K_2, K_3, K_4, K_5, K_6):
+                self.select_level(key - K_1)
+                self.audio.play_click()
+            elif key in (K_RETURN, K_SPACE):
+                self.audio.play_click()
+                self._activate_menu_focus()
+            return
+
+        if self.app_state == "DESIGNER":
+            fields = ("preset", "deck_idx", "ply_idx", "grip_style", "grip_idx", "graphic", "truck_idx", "wheel_idx", "tune_idx")
+            if key == K_UP:
+                self.designer_focus_row = (self.designer_focus_row - 1) % len(fields)
+                self.audio.play_hover()
+            elif key == K_DOWN:
+                self.designer_focus_row = (self.designer_focus_row + 1) % len(fields)
+                self.audio.play_hover()
+            elif key == K_LEFT:
+                self._step_designer_field(fields[self.designer_focus_row], -1)
+                self.audio.play_click()
+            elif key == K_RIGHT:
+                self._step_designer_field(fields[self.designer_focus_row], 1)
+                self.audio.play_click()
+            elif key == K_RETURN:
+                self.board_cfg = save_board_config(self._app_dir(), self.board_cfg)
+                self.board.set_custom_config(self.board_cfg)
+                self.app_state = "MENU"
+            return
+
+        if self.app_state == "CAREER":
+            if key in (K_UP, K_w):
+                self.career_mgr.selected_idx = max(0, self.career_mgr.selected_idx - 1)
+                self.audio.play_hover()
+            elif key in (K_DOWN, K_s):
+                self.career_mgr.selected_idx = min(self.career_mgr.unlocked_idx, self.career_mgr.selected_idx + 1)
+                self.audio.play_hover()
+            elif key in (K_RETURN, K_SPACE):
+                self.audio.play_click()
+                self._launch_career_stop(self.career_mgr.selected_idx)
+            return
+
+        if self.app_state == "PARK_BUILDER":
+            cx_b, cy_b = self.builder_cursor
+            if key in (K_LEFT, K_a):
+                self.builder_cursor = (max(0, cx_b - 1), cy_b)
+                self.audio.play_hover()
+            elif key in (K_RIGHT, K_d):
+                self.builder_cursor = (min(6, cx_b + 1), cy_b)
+                self.audio.play_hover()
+            elif key in (K_UP, K_w):
+                self.builder_cursor = (cx_b, max(0, cy_b - 1))
+                self.audio.play_hover()
+            elif key in (K_DOWN, K_s):
+                self.builder_cursor = (cx_b, min(8, cy_b + 1))
+                self.audio.play_hover()
+            elif key in (K_SPACE, K_RETURN):
+                self.audio.play_click()
+                self._builder_apply_cell(cx_b, cy_b)
+            elif key == K_r:
+                self.audio.play_click()
+                self._builder_rotate_cell(cx_b, cy_b)
+            elif key in (K_BACKSPACE, K_x):
+                self.audio.play_click()
+                self._builder_erase_cell(cx_b, cy_b)
+            elif key == K_TAB:
+                from park_builder import PIECE_ORDER
+                idx = PIECE_ORDER.index(self.builder_brush) if self.builder_brush in PIECE_ORDER else 0
+                self.builder_brush = PIECE_ORDER[(idx + 1) % len(PIECE_ORDER)]
+                self.audio.play_hover()
+            return
+
+        if self.app_state == "REPLAY":
+            if key == K_SPACE:
+                self.replay_paused = not self.replay_paused
+                self.audio.play_click()
+            elif key == K_RIGHT and self.replay_pb:
+                self.replay_t += 2.0
+            elif key == K_LEFT and self.replay_pb:
+                self.replay_t = max(0.0, self.replay_t - 2.0)
+            elif key == K_RETURN:
+                self.start_run("FREE", race_ghost=True)
+            elif key == K_TAB:
+                self.select_level(self.level_idx + 1)
+                self._open_replay_theatre()
+            return
+
+        if self.app_state == "LORE":
+            if key in (K_LEFT, K_RIGHT, K_TAB):
+                self.lore_tab = 1 - self.lore_tab
+                self.audio.play_click()
+            return
+
         if self.app_state != "PLAY":
-            if key == K_SPACE and self.app_state == "MENU":
-                self.start_run("SNAKE")
             return
 
         if key == K_t:
@@ -783,22 +1601,9 @@ class PlasticBoardGame:
         elif key == K_f:
             self.board.toggle_lefty()
             self.audio.play_hover()
-        elif key in (K_b, K_1):
-            self._activate_hack("BIKINI")
-        elif key == K_2:
-            self._activate_hack("BUBBLY")
-        elif key == K_3:
-            self._activate_hack("MOON")
-        elif key == K_4:
-            self._activate_hack("TURBO")
-        elif key == K_5:
-            self._activate_hack("MAGNET")
-        elif key == K_6:
-            self._activate_hack("NO_BAIL")
-        elif key == K_7:
-            self._activate_hack("STORM")
-        elif key == K_8:
-            self._activate_hack("PARTY")
+        elif key in (K_g, K_RETURN) and self.game_mode == "MK_BATTLE" and self.battle_mgr:
+            if self.battle_mgr.use_player_item(self.board, self.audio, self.net):
+                self.gamepad.rumble("pop", 0.9)
         elif key in (K_x, K_BACKSPACE):
             sx, sy, sz, syaw = self.park.SPAWN_POSE
             self.board.x, self.board.y, self.board.z, self.board.yaw = sx, sy, sz, syaw
@@ -812,33 +1617,98 @@ class PlasticBoardGame:
         elif key in (K_q, K_j):
             if not self.board.airborne and not self.board.grinding:
                 self.board.pop_ollie(0.95, self.audio)
+                self.gamepad.rumble("pop")
             self.board.trigger_flip(1)
         elif key in (K_e, K_l):
             if not self.board.airborne and not self.board.grinding:
                 self.board.pop_ollie(0.95, self.audio)
+                self.gamepad.rumble("pop")
             self.board.trigger_flip(-1)
         elif key in (K_r, K_k):
             if not self.board.airborne and not self.board.grinding:
                 self.board.pop_ollie(0.95, self.audio)
+                self.gamepad.rumble("pop")
             self.board.trigger_shuvit(1)
+        elif key == K_z:
+            if self.board.trigger_revert(self.audio):
+                self.gamepad.rumble("pop", 0.55)
 
     def _on_keyup(self, key):
         if self.app_state != "PLAY":
             return
         if key == K_SPACE and self.board.charging_pop:
             self.board.charging_pop = False
-            self.board.pop_ollie(self.board.pop_charge, self.audio)
+            if self.board.pop_ollie(self.board.pop_charge, self.audio):
+                self.gamepad.rumble("pop")
             self.board.pop_charge = 0.0
 
+    def _poll_irc_events(self):
+        if not self.net:
+            return
+        while True:
+            msg = self.net.receive_action()
+            if msg is None:
+                break
+            cmd = msg.get("cmd")
+            if cmd == "server_list_item":
+                self.irc_browser_rooms.append(msg)
+            elif cmd == "server_list_done":
+                self.irc_browser_loading = False
+            elif cmd == "server_list_error":
+                self.irc_browser_err = msg.get("error", "Browse error")
+                self.irc_browser_loading = False
+            elif cmd == "matched":
+                mt = msg.get("match_type", self.net.match_type)
+                mode_map = {"BOARD": "BOARD_DUEL", "BATTLE": "MK_BATTLE", "FREESKATE": "FREE"}
+                target_mode = mode_map.get(mt, self.online_match_type)
+                lvl_i = int(msg.get("level_idx", self.level_idx)) % len(self.levels)
+                self.select_level(lvl_i)
+                self.start_run(target_mode, from_net=True)
+                if self.pending_custom_park_share:
+                    self.pending_custom_park_share = False
+                    self.net.send_action({"cmd": "custom_park", "park": pack_custom_park(self.builder_park_data)})
+            elif cmd == "custom_park":
+                raw_p = msg.get("park")
+                if raw_p:
+                    self.builder_park_data = unpack_custom_park(raw_p)
+                    self.custom_park.set_park_data(self.builder_park_data)
+                    self.select_level(5)
+                    self.start_run("FREE", from_net=True)
+                    self.board.banner_text = f"LOADED IRC PARK: {self.custom_park.TITLE}"
+                    self.board.banner_timer = 2.6
+                    self.board.banner_color = (72, 238, 255)
+            elif cmd == "opponent_left":
+                self.board.banner_text = "OPPONENT LEFT IRC ROOM"
+                self.board.banner_timer = 2.0
+                self.board.banner_color = (255, 110, 110)
+                if self.game_mode == "BOARD_DUEL" and self.board_mgr:
+                    self.board_mgr.finished = True
+                    self.board_mgr.winner = "OPPONENT DISCONNECTED — YOU WIN!"
+            elif self.app_state == "PLAY":
+                if self.game_mode == "MK_BATTLE" and self.battle_mgr:
+                    self.battle_mgr.apply_remote_event(msg, self.board, self.audio)
+                elif self.game_mode == "BOARD_DUEL" and self.board_mgr:
+                    self.board_mgr.apply_remote_event(msg, self.board, self.audio)
+                elif self.online_free_rival is not None and cmd == "pose":
+                    rv = self.online_free_rival
+                    rv.tx = float(msg.get("x", rv.x))
+                    rv.ty = float(msg.get("y", rv.y))
+                    rv.tz = float(msg.get("z", rv.z))
+                    rv.tyaw = float(msg.get("yaw", rv.yaw))
+                    rv.pitch = float(msg.get("pitch", 0.0))
+                    rv.roll = float(msg.get("roll", 0.0))
+
     def _step_play(self, dt):
-        # Charge ollie meter while holding space
+        self.gamepad.step_timers(dt)
+        if self._grind_haptic_cd > 0.0:
+            self._grind_haptic_cd = max(0.0, self._grind_haptic_cd - dt)
+
         if self.board.charging_pop:
             self.board.pop_charge = min(1.30, self.board.pop_charge + dt * 1.45)
 
-        # Keyboard carving & pushing
         keys = pygame.key.get_pressed()
-        push_axis = 0.0
-        steer_axis = 0.0
+        push_axis = self.gamepad.push_axis
+        steer_axis = self.gamepad.steer_axis
         if keys[K_w] or keys[K_UP]:
             push_axis += 1.0
         if keys[K_s] or keys[K_DOWN]:
@@ -847,12 +1717,12 @@ class PlasticBoardGame:
             steer_axis -= 1.0
         if keys[K_d] or keys[K_RIGHT]:
             steer_axis += 1.0
-        hold_manual = bool(keys[K_LSHIFT] or keys[K_RSHIFT] or keys[K_m]) or ("MANUAL" in self.pad_holds.values())
+        push_axis = clamp(push_axis, -1.0, 1.0)
+        steer_axis = clamp(steer_axis, -1.5, 1.5)
+        hold_manual = bool(keys[K_LSHIFT] or keys[K_RSHIFT] or keys[K_m]) or ("MANUAL" in self.pad_holds.values()) or self.gamepad.hold_manual
 
-        # Touch/Mouse drag steering vector
         world_drag = None
         if len(self.pointers) >= 2:
-            # 2-Finger Touchgrind Mode!
             pts = [p["pos"] for p in self.pointers.values()][:2]
             mid = ((pts[0][0] + pts[1][0]) * 0.5, (pts[0][1] + pts[1][1]) * 0.5)
             ang = math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0])
@@ -874,7 +1744,6 @@ class PlasticBoardGame:
             self.last_two_mid = mid
             self.last_two_angle = ang
         elif len(self.pointers) == 1:
-            # 1-Finger / Mouse Hybrid Drag Push & Carve!
             p = next(iter(self.pointers.values()))
             dx = p["pos"][0] - p["prev"][0]
             dy = p["pos"][1] - p["prev"][1]
@@ -882,7 +1751,6 @@ class PlasticBoardGame:
             if math.hypot(dx, dy) > 0.6:
                 world_drag = self.cam.screen_drag_to_world_xy(dx / max(dt, 0.008) * 0.042, dy / max(dt, 0.008) * 0.042)
             else:
-                # Holding steady slightly off-board gently guides board toward touch point
                 bproj = self.cam.project_world((self.board.x, self.board.y, self.board.z + 8.0))
                 if bproj is not None:
                     ox = p["pos"][0] - bproj[0]
@@ -893,32 +1761,115 @@ class PlasticBoardGame:
         self.board.apply_steering_input(dt, push_axis, steer_axis, world_drag, hold_manual=hold_manual)
         self.board.update(dt, self.park, self.audio)
 
-        # Decay plane animation impulses
+        if self.ghost_rec is not None:
+            tr_lbl = self.board.combo_tricks[-1] if self.board.combo_tricks else ""
+            self.ghost_rec.record(dt, self.board, tr_lbl)
+        self.ghost_t += dt
+
+        if self.active_career_stop is not None and not self.career_goal_awarded:
+            stop_spec = TOUR_STOPS[self.active_career_stop]
+            if stop_spec["mode"] == "FREE_SKATE":
+                won_sc, sc_val = self.career_mgr.check_goal(self.active_career_stop, self.board)
+                if won_sc:
+                    self.career_goal_awarded = True
+                    self.career_mgr.complete_stop(self.active_career_stop, sc_val)
+                    self.audio.play_trophy()
+                    self.board.banner_text = f"TOUR STOP CLEARED! {stop_spec['reward']} UNLOCKED!"
+                    self.board.banner_timer = 3.2
+                    self.board.banner_color = (255, 228, 92)
+
+        # Route landed tricks & bails to haptic rumble + B.O.A.R.D. referee
+        if self.board.grinding and self._grind_haptic_cd <= 0.0:
+            self.gamepad.rumble("grind")
+            self._grind_haptic_cd = 0.14
+        if self.board.landed_trick_queue:
+            self.gamepad.rumble("land")
+            while self.board.landed_trick_queue:
+                t_lbl = self.board.landed_trick_queue.pop(0)
+                if self.game_mode == "BOARD_DUEL" and self.board_mgr:
+                    self.board_mgr.on_player_landed_trick(t_lbl, self.audio, self.board, self.net)
+        if self.board.bailed_flag:
+            self.board.bailed_flag = False
+            self.gamepad.rumble("collision", 0.9)
+            if self.game_mode == "BOARD_DUEL" and self.board_mgr:
+                self.board_mgr.on_player_bailed(self.audio, self.board, self.net)
+
         self.park.prop_spin_boost = max(0.0, self.park.prop_spin_boost - dt * 0.85)
         self.park.plane_wobble = max(0.0, self.park.plane_wobble - dt * 2.2)
 
-        # Snake Run Gate Progression
-        if self.game_mode == "SNAKE":
+        # Sync pose over IRC when matched online
+        if self.net and self.net.matched:
+            bal = self.battle_mgr.player_balloons if self.battle_mgr else 3
+            sh = self.battle_mgr.player_shield if self.battle_mgr else 0.0
+            tb = self.battle_mgr.player_turbo if self.battle_mgr else 0.0
+            self.net.send_pose(self.board.x, self.board.y, self.board.z, self.board.yaw + self.board.visual_yaw_off, self.board.pitch, self.board.roll, balloons=bal, shield_t=sh, turbo_t=tb, score=self.board.total_score)
+
+        if self.game_mode in ("SNAKE", "HEAT_COMP"):
             self.heat_time = max(0.0, self.heat_time - dt)
             g = self.park.snake_gates[self.active_gate_idx]
-            gx, gy, gz = g["pos"]
-            d_gate = math.hypot(self.board.x - gx, self.board.y - gy)
+            d_gate = math.hypot(self.board.x - g["pos"][0], self.board.y - g["pos"][1])
             if d_gate <= g["r"] + 16.0 and self.board.z >= g["min_z"] - 4.0:
                 self.gates_cleared += 1
                 self.snake_chain += 1
-                self.heat_time = min(99.0, self.heat_time + 3.5)
+                if self.game_mode == "SNAKE":
+                    self.heat_time = min(99.0, self.heat_time + 3.5)
                 gate_pts = 200 + 50 * min(8, self.snake_chain)
                 self.board._add_trick(f"GATE {g['id'] + 1}: {g['name']}", gate_pts, (56, 238, 255))
                 self.audio.play_gate()
                 vibrate_android(20)
                 self.active_gate_idx = (self.active_gate_idx + 1) % len(self.park.snake_gates)
             if self.heat_time <= 0.0:
-                self._finish_heat(won=False)
+                self._finish_heat(won=(self.game_mode == "HEAT_COMP"))
         elif self.game_mode == "CHALLENGE":
             if all(self.board.objectives.values()) and not self._challenge_won:
                 self._finish_heat(won=True)
+        elif self.game_mode == "ENDLESS_RUN" and self.endless_mgr:
+            self.endless_mgr.step(dt, self.board, self.audio, gamepad=self.gamepad)
+            if self.endless_mgr.finished:
+                self._finish_heat(won=False)
+        elif self.game_mode == "MK_BATTLE" and self.battle_mgr:
+            self.battle_mgr.step(dt, self.board, self.audio, self.net)
+            self.heat_time = self.battle_mgr.time_left
+            if self.battle_mgr.finished:
+                won = "WIN" in self.battle_mgr.winner_text or "CHAMPION" in self.battle_mgr.winner_text
+                self._finish_heat(won=won)
+        elif self.game_mode == "BOARD_DUEL" and self.board_mgr:
+            self.board_mgr.step(dt, self.board, self.audio, self.net)
+            if self.board_mgr.finished:
+                self._finish_heat(won="CLEAN SWEEP" in self.board_mgr.winner or "WIN" in self.board_mgr.winner)
+        elif self.online_free_rival is not None:
+            rv = self.online_free_rival
+            rv.x += (rv.tx - rv.x) * min(1.0, dt * 10.0)
+            rv.y += (rv.ty - rv.y) * min(1.0, dt * 10.0)
+            rv.z += (rv.tz - rv.z) * min(1.0, dt * 10.0)
+            rv.yaw = rv.tyaw
 
         self.cam.update(dt, self.board, self.park)
+
+    def _build_extras(self):
+        if self.app_state == "REPLAY" and self.replay_pb is not None and self.replay_pb.frames:
+            return None
+        if self.app_state != "PLAY":
+            return None
+        extras = {}
+        if self.active_ghost_pb is not None and self.active_ghost_pb.frames:
+            extras["ghost_board"] = self.active_ghost_pb.sample_at(self.ghost_t, loop=False)
+        if self.game_mode == "MK_BATTLE" and self.battle_mgr:
+            extras.update({
+                "player_balloons": self.battle_mgr.player_balloons,
+                "player_shield": self.battle_mgr.player_shield,
+                "rivals": self.battle_mgr.rivals,
+                "crates": self.battle_mgr.crates,
+                "hazards": self.battle_mgr.hazards,
+                "projectiles": self.battle_mgr.projectiles,
+                "shockwaves": self.battle_mgr.shockwaves,
+                "house_ring": self.battle_mgr.house_ring,
+            })
+        elif self.game_mode == "BOARD_DUEL" and self.board_mgr:
+            extras["rivals"] = [self.board_mgr.rival]
+        elif self.game_mode == "FREE" and self.online_free_rival is not None:
+            extras["rivals"] = [self.online_free_rival]
+        return extras or None
 
     def _blit_dim(self, rgba):
         key = (self.canvas_w, self.canvas_h, rgba)
@@ -946,7 +1897,6 @@ class PlasticBoardGame:
         self.cam.rebuild_basis()
 
     def _ui_c(self, col):
-        """Balance UI RGB(A) luminance equally for Red (Left) & Green (Right) 3D glasses."""
         if not self.stereo_rg:
             return col
         lum = min(255, int(col[0] * 0.34 + col[1] * 0.54 + col[2] * 0.12) + 22)
@@ -959,7 +1909,7 @@ class PlasticBoardGame:
         self._hud_top_key = None
         self._hud_bot_key = None
         self._world_freeze_key = None
-        self.board.banner_text = "ULTRA 3D R(L)/G(R) ANAGLYPH ON!" if self.stereo_rg else "STANDARD 2D VIEW"
+        self.board.banner_text = "3D R(L)/G(R) ANAGLYPH ON!" if self.stereo_rg else "STANDARD 2D VIEW"
         self.board.banner_timer = 1.6
         self.board.banner_color = (255, 232, 85) if self.stereo_rg else (145, 225, 255)
         sub_cap = ULTRA_BUILD_TAG if (self.ultra_edition or self.stereo_rg) else self.park.TITLE
@@ -975,21 +1925,10 @@ class PlasticBoardGame:
         self.board.banner_timer = 1.2
         self.board.banner_color = (255, 232, 85)
 
-    def _draw_lens_dots(self, target, rect):
-        """Draw pure Red (L) and Green (R) lens calibration indicators inside stereo pill."""
-        if not self.stereo_rg:
-            return
-        ly = rect.centery
-        lx = rect.left + 26
-        rx = rect.right - 26
-        pygame.draw.circle(target, (255, 0, 0), (lx, ly), 9)
-        pygame.draw.circle(target, (0, 255, 0), (rx, ly), 9)
-        draw_outlined_text(target, self.font_xs, "L", (255, 0, 0), (16, 0, 0), center=(lx + 18, ly), offset=1)
-        draw_outlined_text(target, self.font_xs, "R", (0, 255, 0), (0, 16, 0), center=(rx - 18, ly), offset=1)
-
     def _render_world_to_canvas(self, show_gates=False, finger_points=None, scale_to_canvas=True):
         target_surf = self.world_surf if self.world_surf is not None else self.canvas
         fp = None if self.world_surf is not None else finger_points
+        extras = self._build_extras()
         if self.stereo_rg:
             self.renderer.render_anaglyph_rg(
                 target_surf,
@@ -1001,6 +1940,7 @@ class PlasticBoardGame:
                 show_gates=show_gates,
                 finger_points=fp,
                 stereo_strength=self.stereo_strength,
+                extras=extras,
             )
         else:
             self.renderer.render(
@@ -1012,6 +1952,7 @@ class PlasticBoardGame:
                 active_gate_idx=self.active_gate_idx,
                 show_gates=show_gates,
                 finger_points=fp,
+                extras=extras,
             )
         if self.world_surf is not None and scale_to_canvas:
             pygame.transform.scale(self.world_surf, (self.canvas_w, self.canvas_h), self.canvas)
@@ -1019,135 +1960,126 @@ class PlasticBoardGame:
     def _draw_menu_ui(self, target):
         c = self._ui_c
         cx = self.canvas_w // 2
-        header_rect = pygame.Rect(58, 78, self.canvas_w - 116, 386)
-        draw_glass_rect(target, header_rect, c((22, 28, 42, 215)), border_radius=28, dark_mode=True)
+        header_rect = pygame.Rect(48, 18, self.canvas_w - 96, 214)
+        draw_neon_2027_header(target, self, header_rect)
 
-        draw_outlined_text(target, self.font_title, "PLASTIC BOARD", c((255, 224, 96)), c((18, 22, 32)), center=(cx, 150), offset=4)
-        draw_outlined_text(target, self.font_title, "GOT FINGERED", c((78, 232, 255)), c((18, 22, 32)), center=(cx, 222), offset=4)
-        if self.ultra_edition or self.stereo_rg:
-            ed_txt = f"ULTRA SPECIAL EDITION  •  3D R(L)/G(R) {int(round(self.stereo_strength * 100))}%"
-            ed_s = self.font_xs.render(ed_txt, True, c((255, 198, 92)))
-            target.blit(ed_s, ed_s.get_rect(center=(cx, 268)))
+        # Clear Section Headers so Menu groups read at a glance
+        pk_hdr = self.font_xs.render("1. PICK SKATEPARK  (KEYS 1-6  •  Q / E  •  LB / RB)", True, c((138, 244, 255)))
+        target.blit(pk_hdr, pk_hdr.get_rect(center=(cx, 248)))
 
         tab_colors = (
             (214, 66, 56, 235),
             (208, 128, 42, 235),
             (32, 168, 194, 235),
+            (226, 68, 152, 235),
+            (142, 58, 212, 235),
+            (58, 182, 132, 235),
         )
         for lidx, rect in self.level_tabs:
             lvl = self.levels[lidx]
             selected = lidx == self.level_idx
+            focused = self.menu_focus == ("TAB", lidx)
             hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
-            col = tab_colors[lidx % len(tab_colors)] if selected else (54, 64, 86, 185)
-            draw_glass_rect(target, rect, c(col), border_radius=22, is_hovered=(selected or hov))
-            draw_outlined_text(target, self.font_xs, lvl.SHORT_NAME, c((255, 255, 255)), c((20, 14, 14)), center=rect.center, offset=2)
-
-        sub_s = self.font_sm.render(f"Selected: {self.park.TITLE}", True, c((255, 228, 120)))
-        target.blit(sub_s, sub_s.get_rect(center=(cx, 386)))
+            col = tab_colors[lidx % len(tab_colors)] if selected else (44, 52, 78, 200)
+            draw_glass_rect(target, rect, c(col), border_radius=16, is_hovered=(selected or focused or hov))
+            if selected:
+                pygame.draw.rect(target, c((255, 224, 96)), rect, 3, border_radius=16)
+            elif focused:
+                pygame.draw.rect(target, c((72, 236, 255)), rect, 2, border_radius=16)
+            lbl_t = f"> {lvl.SHORT_NAME} <" if selected else lvl.SHORT_NAME
+            draw_outlined_text(target, self.font_xs, lbl_t, c((255, 255, 255)), c((14, 12, 20)), center=rect.center, offset=2)
 
         sn_best = self.high_scores.get(self._score_key("SNAKE"), 0)
-        fr_best = self.high_scores.get(self._score_key("FREE"), 0)
-        best_txt = f"Best Snake Run: {sn_best}   |   Best Free: {fr_best}"
-        b_surf = self.font_xs.render(best_txt, True, c((215, 225, 240)))
-        target.blit(b_surf, b_surf.get_rect(center=(cx, 428)))
+        end_best = load_endless_best(self._app_dir())
+        pad_hint = self.gamepad.device_summary() if self.gamepad else "Ready"
+        tr_cnt = self.career_mgr.total_trophies()
+        sub_s = self.font_xs.render(
+            f"Park: {self.park.TITLE}  •  Snake: {sn_best:,}  •  Tour: {tr_cnt}/{len(TOUR_STOPS)}  •  Endless: {end_best['best_dist_m']}m  •  Pad: {pad_hint}",
+            True,
+            c((255, 228, 136)),
+        )
+        target.blit(sub_s, sub_s.get_rect(center=(cx, 386)))
 
-        for bid, label, col, rect in self.menu_buttons:
+        # Crisp section separators between Quick Start, Solo, Versus & Creator rows
+        for sy_t, sy_lbl in (
+            (418, "QUICK START & CAREER TOUR"),
+            (528, "SOLO MODES"),
+            (628, "VERSUS & ONLINE IRC"),
+            (728, "CUSTOMIZE, BUILD & REPLAY"),
+        ):
+            sl = self.font_xs.render(sy_lbl, True, c((190, 212, 236)))
+            target.blit(sl, sl.get_rect(center=(cx, sy_t)))
+
+        for bidx, (bid, label, col, rect) in enumerate(self.menu_buttons):
             hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
+            focused = self.menu_focus == ("BTN", bidx)
             txt = label
             bcol = col
-            if bid == "CAM":
+            if bid == "CAREER":
+                txt = f"TOUR ({self.career_mgr.total_trophies()}/{len(TOUR_STOPS)})"
+            elif bid == "CAM":
                 txt = f"CAM: {self.cam.mode}"
             elif bid == "MUTE":
-                txt = f"AUDIO: {'OFF' if self.audio.muted else 'ON'}"
+                txt = f"SFX: {'OFF' if self.audio.muted else 'ON'}"
             elif bid == "STEREO":
-                txt = f"3D R(L)/G(R): {'ON ' + str(int(round(self.stereo_strength * 100))) + '%' if self.stereo_rg else 'OFF (Press V)'}"
-                bcol = (205, 138, 32) if self.stereo_rg else (66, 78, 102)
-            draw_glass_rect(target, rect, c(bcol), border_radius=20, is_hovered=(hov or (bid == "STEREO" and self.stereo_rg)))
-            f = self.font_md if bid not in ("CAM", "MUTE", "STEREO") else self.font_sm
-            draw_outlined_text(target, f, txt, c((255, 255, 255)), c((18, 22, 30)), center=rect.center, offset=2)
-            if bid == "STEREO":
-                self._draw_lens_dots(target, rect)
+                txt = f"3D R/G: {int(round(self.stereo_strength * 100))}%" if self.stereo_rg else "3D R/G: OFF"
+                bcol = (205, 138, 32) if self.stereo_rg else (64, 76, 102)
+            draw_glass_rect(target, rect, c(bcol), border_radius=18, is_hovered=(hov or focused or (bid == "STEREO" and self.stereo_rg)))
+            if focused:
+                pygame.draw.rect(target, c((72, 236, 255)), rect, 3, border_radius=18)
+            f = self.font_md if bid == "SNAKE" else (self.font_sm if bid not in ("LORE", "CAM", "MUTE", "STEREO") else self.font_xs)
+            draw_outlined_text(target, f, txt, c((255, 255, 255)), c((16, 16, 26)), center=rect.center, offset=2)
 
         tag_lbl = ULTRA_BUILD_TAG if (self.ultra_edition or self.stereo_rg) else GAME_BUILD_TAG
-        foot_txt = (
-            f"{tag_lbl}  |  V: Toggle 3D  [ / ]: Depth  |  Touch / WASD + Space"
-            if (self.ultra_edition or self.stereo_rg)
-            else f"{tag_lbl}  |  V: 3D R(L)/G(R)  |  2-Finger Touchgrind OR WASD + Space"
-        )
-        foot = self.font_xs.render(foot_txt, True, c((205, 215, 230)))
-        target.blit(foot, foot.get_rect(center=(cx, self.canvas_h - 56)))
-
-    def _draw_menu(self):
-        self._set_menu_cam_pose()
-        self._render_world_to_canvas(show_gates=False)
-        self._blit_dim((12, 16, 26, 150))
-        self._draw_menu_ui(self.canvas)
-
-    def _draw_howto_ui(self, target):
-        c = self._ui_c
-        cx = self.canvas_w // 2
-        panel = pygame.Rect(64, 100, self.canvas_w - 128, self.canvas_h - 300)
-        draw_glass_rect(target, panel, c((24, 30, 44, 235)), border_radius=28, dark_mode=True)
-        draw_outlined_text(target, self.font_lg, "HOW TO FINGERBOARD", c((255, 224, 96)), c((12, 16, 22)), center=(cx, 168), offset=3)
-
-        lines = [
-            ("2-FINGER TOUCH (Touchgrind)", (78, 232, 255)),
-            ("Drag 2 fingers together to push & carve", (235, 240, 248)),
-            ("Twist 2 fingers to steer or spin Shuvits in air", (235, 240, 248)),
-            ("Flick up fast to Ollie; flick sideways in air to Flip", (235, 240, 248)),
-            ("", (0, 0, 0)),
-            ("1-FINGER / MOUSE HYBRID", (255, 195, 105)),
-            ("Drag anywhere to push & steer toward your finger", (235, 240, 248)),
-            ("Swipe up fast to Ollie, left/right in air to Kickflip", (235, 240, 248)),
-            ("Tap [LEFTY] (or F) for 1.5x Even Leftier stance bonus!", (255, 224, 110)),
-            ("Tap [HACKS] (or B / 1-8) for Bikini Drop, Bubbly & Cheats!", (255, 132, 206)),
-            ("", (0, 0, 0)),
-            ("KEYBOARD & ULTRA 3D (Desktop)", (145, 255, 195)),
-            ("WASD / Arrows: Carve & Push   |   Space: Charge & Ollie", (235, 240, 248)),
-            ("Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   Shift: Manual", (235, 240, 248)),
-            ("V: 3D Red(L)/Green(R)   [ / ]: Depth   C: Cam   F: Lefty   H: Hacks", (235, 240, 248)),
-        ]
-        y = 236
-        for txt, col in lines:
-            if txt:
-                s = self.font_sm.render(txt, True, c(col))
-                target.blit(s, s.get_rect(center=(cx, y)))
-            y += 45
-
-        hov = (not IS_MOBILE) and self.howto_back_rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
-        draw_glass_rect(target, self.howto_back_rect, c((214, 68, 62)), border_radius=22, is_hovered=hov)
-        draw_outlined_text(target, self.font_md, "BACK TO PARK", c((255, 255, 255)), c((24, 12, 12)), center=self.howto_back_rect.center)
-
-    def _draw_howto(self):
-        self._render_world_to_canvas(show_gates=False)
-        self._blit_dim((10, 14, 22, 205))
-        self._draw_howto_ui(self.canvas)
+        foot_txt = f"{tag_lbl}  •  Arrows/D-Pad: Nav  •  1-6: Park  •  Z: Revert  •  V: 3D R/G"
+        foot = self.font_xs.render(foot_txt, True, c((212, 224, 244)))
+        target.blit(foot, foot.get_rect(center=(cx, self.canvas_h - 36)))
 
     def _draw_play_hud_top(self, target):
         c = self._ui_c
         cx = self.canvas_w // 2
-        card = pygame.Rect(22, 22, 392, 146)
-        draw_glass_rect(target, card, c((18, 24, 36, 200)), border_radius=20, dark_mode=True)
-        draw_outlined_text(target, self.font_lg, f"{self.board.total_score:,}", c((255, 232, 108)), c((12, 16, 24)), topleft=(42, 34), offset=2)
-        if self.board.lefty_stance:
-            draw_outlined_text(target, self.font_xs, "LEFTY 1.5x", c((255, 198, 68)), c((12, 16, 24)), midright=(396, 52), offset=1)
-        if self.board.has_active_cheats():
-            cheat_tag = "HACK 3X" if self.board.cheat_no_bail else "HACKED"
-            draw_outlined_text(target, self.font_xs, cheat_tag, c((255, 118, 206)), c((12, 16, 24)), midright=(396, 76), offset=1)
+        card = pygame.Rect(22, 22, 396, 152)
+        draw_glass_rect(target, card, c((18, 20, 34, 210)), border_radius=18, dark_mode=True)
+        pygame.draw.rect(target, c((72, 236, 255)), card, 1, border_radius=18)
 
-        if self.game_mode == "SNAKE":
+        draw_outlined_text(target, self.font_lg, f"{self.board.total_score:,}", c((255, 232, 108)), c((12, 14, 24)), topleft=(40, 32), offset=2)
+        kmh = int(math.hypot(self.board.vx, self.board.vy) * 0.14)
+        spd_s = self.font_xs.render(f"{kmh} KM/H", True, c((138, 244, 255)))
+        target.blit(spd_s, spd_s.get_rect(midright=(398, 46)))
+        if self.board.lefty_stance:
+            draw_outlined_text(target, self.font_xs, "LEFTY 1.5x", c((255, 198, 68)), c((12, 16, 24)), midright=(398, 70), offset=1)
+
+        if self.game_mode in ("SNAKE", "HEAT_COMP"):
             tcol = (255, 92, 92) if self.heat_time < 15.0 else (78, 232, 255)
-            sub = f"TIME {self.heat_time:04.1f}s   GATES {self.gates_cleared} (x{max(1, self.snake_chain)})"
-            target.blit(self.font_sm.render(sub, True, c(tcol)), (42, 92))
+            prefix = f"H{self.heat_mgr.heat_idx + 1}/3 " if self.heat_mgr else ""
+            sub = f"{prefix}TIME {self.heat_time:04.1f}s   GATES {self.gates_cleared}"
+            target.blit(self.font_sm.render(sub, True, c(tcol)), (40, 92))
             gname = self.park.snake_gates[self.active_gate_idx]["name"]
-            target.blit(self.font_xs.render(f"Next: {gname}", True, c((220, 230, 242))), (42, 126))
+            target.blit(self.font_xs.render(f"Next: {gname}", True, c((220, 230, 242))), (40, 128))
+        elif self.game_mode == "ENDLESS_RUN" and self.endless_mgr:
+            hearts = " ".join("<3" for _ in range(self.endless_mgr.hearts)) or "0"
+            target.blit(self.font_sm.render(f"DIST {int(self.endless_mgr.distance_m)}m   |   {hearts}", True, c((255, 118, 198))), (40, 92))
+            target.blit(self.font_xs.render(f"Best Dist: {self.endless_mgr.best['best_dist_m']}m  |  Best Pts: {self.endless_mgr.best['best_score']:,}", True, c((180, 236, 248))), (40, 128))
+        elif self.game_mode == "MK_BATTLE" and self.battle_mgr:
+            bm = self.battle_mgr
+            item_lbl = ITEM_LABELS.get(bm.player_item, "NO ITEM (HIT CRATE)")
+            icol = ITEM_COLORS.get(bm.player_item, (180, 195, 220))
+            target.blit(self.font_sm.render(f"ROCKS: {bm.player_balloons}   TIME: {bm.time_left:04.1f}s", True, c((255, 224, 96))), (40, 92))
+            target.blit(self.font_xs.render(f"ITEM [G/X]: {item_lbl}", True, c(icol)), (40, 128))
+        elif self.game_mode == "BOARD_DUEL" and self.board_mgr:
+            bm = self.board_mgr
+            p_str = bm.LETTERS[:bm.player_letters].ljust(5, "_")
+            o_str = bm.LETTERS[:bm.opp_letters].ljust(5, "_")
+            target.blit(self.font_sm.render(f"YOU [{p_str}] vs [{o_str}]", True, c((255, 224, 96))), (40, 92))
+            act = "SET ANY TRICK" if bm.phase == "SET" else f"LAND {bm.target_trick}"
+            target.blit(self.font_xs.render(f"{act} ({bm.turn_timer:.1f}s)", True, c((138, 248, 255))), (40, 128))
         elif self.game_mode == "CHALLENGE":
             specs = self.park.OBJECTIVES_SPEC
             done_n = sum(1 for v in self.board.objectives.values() if v)
-            target.blit(self.font_sm.render(f"LINE GOALS: {done_n} / {len(specs)}", True, c((130, 255, 175))), (42, 94))
-            chk_card = pygame.Rect(22, 176, 405, 176)
+            target.blit(self.font_sm.render(f"LINE GOALS: {done_n} / {len(specs)}", True, c((130, 255, 175))), (40, 92))
+            chk_card = pygame.Rect(22, 182, 405, 172)
             draw_glass_rect(target, chk_card, c((18, 24, 36, 175)), border_radius=16, dark_mode=True)
-            yy = 190
+            yy = 194
             for key, label in specs:
                 ok = self.board.objectives.get(key, False)
                 mark = "[OK]" if ok else "[  ]"
@@ -1155,8 +2087,9 @@ class PlasticBoardGame:
                 target.blit(self.font_xs.render(f"{mark} {label}", True, c(col)), (36, yy))
                 yy += 31
         else:
-            target.blit(self.font_sm.render(f"FREE SKATE  |  BEST: {self.board.best_combo}", True, c((145, 255, 195))), (42, 94))
-            target.blit(self.font_xs.render(self.park.TITLE, True, c((205, 214, 228))), (42, 126))
+            opp_t = f"  •  IRC: {self.online_free_rival.name}" if self.online_free_rival else ""
+            target.blit(self.font_sm.render(f"FREE SKATE  |  BEST: {self.board.best_combo}{opp_t}", True, c((145, 255, 195))), (40, 92))
+            target.blit(self.font_xs.render(self.park.TITLE, True, c((205, 214, 228))), (40, 128))
 
         for bid, rect in self.hud_buttons:
             hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
@@ -1177,9 +2110,6 @@ class PlasticBoardGame:
             elif bid == "MUTE":
                 label = "MUTE" if self.audio.muted else "SFX"
                 col = (168, 64, 64, 210) if self.audio.muted else (48, 138, 98, 210)
-            elif bid == "HACKS":
-                label = "HACKS:ON" if self.board.has_active_cheats() else "HACKS & SURPRISES"
-                col = (196, 48, 142, 230) if self.board.has_active_cheats() else (122, 52, 152, 210)
             draw_glass_rect(target, rect, c(col), border_radius=14, is_hovered=(hov or (bid == "STEREO" and self.stereo_rg)))
             draw_outlined_text(target, self.font_xs, label, c((255, 255, 255)), c((16, 20, 28)), center=rect.center, offset=1)
             if bid == "STEREO" and self.stereo_rg:
@@ -1192,12 +2122,11 @@ class PlasticBoardGame:
             if len(self.board.combo_tricks) > 2:
                 chain_txt = f"... + {chain_txt}"
             c_txt = f"{chain_txt}   |   {self.board.combo_score} x {self.board.combo_mult}"
-            banner_font = self.font_md if self.font_md.size(c_txt)[0] <= self.canvas_w - 48 else self.font_sm
-            draw_outlined_text(target, banner_font, c_txt, c((255, 232, 110)), c((14, 18, 26)), center=(cx, banner_y), offset=2)
+            bf = self.font_md if self.font_md.size(c_txt)[0] <= self.canvas_w - 48 else self.font_sm
+            draw_outlined_text(target, bf, c_txt, c((255, 232, 110)), c((14, 18, 26)), center=(cx, banner_y), offset=2)
         elif self.board.banner_timer > 0.0:
-            b_txt = self.board.banner_text
-            banner_font = self.font_md if self.font_md.size(b_txt)[0] <= self.canvas_w - 48 else self.font_sm
-            draw_outlined_text(target, banner_font, b_txt, c(self.board.banner_color), c((14, 18, 26)), center=(cx, banner_y), offset=2)
+            bf = self.font_md if self.font_md.size(self.board.banner_text)[0] <= self.canvas_w - 48 else self.font_sm
+            draw_outlined_text(target, bf, self.board.banner_text, c(self.board.banner_color), c((14, 18, 26)), center=(cx, banner_y), offset=2)
 
     def _draw_play_hud_bot(self, target, y_off=0):
         c = self._ui_c
@@ -1208,6 +2137,13 @@ class PlasticBoardGame:
             pygame.draw.rect(target, c((20, 24, 34)), (bx, by, bw, bh), border_radius=8)
             pygame.draw.rect(target, c((255, 215, 78)), (bx + 2, by + 2, int((bw - 4) * pct), bh - 4), border_radius=6)
 
+        if self.game_mode == "MK_BATTLE" and self.battle_mgr and self.battle_mgr.player_item:
+            r = self.use_item_btn_rect.move(0, -y_off) if y_off else self.use_item_btn_rect
+            icol = ITEM_COLORS.get(self.battle_mgr.player_item, (255, 68, 152))
+            draw_glass_rect(target, r, c(icol), border_radius=22, is_hovered=True)
+            lbl = ITEM_LABELS.get(self.battle_mgr.player_item, "ITEM").split()[0]
+            draw_outlined_text(target, self.font_sm, f"USE {lbl}", c((255, 255, 255)), c((16, 18, 24)), center=r.center, offset=2)
+
         if self.show_touch_pads:
             for pad_id, label, col, rect in self.touch_pads:
                 r = rect.move(0, -y_off) if y_off else rect
@@ -1215,22 +2151,19 @@ class PlasticBoardGame:
                 draw_glass_rect(target, r, c(col), border_radius=24, is_hovered=active)
                 draw_outlined_text(target, self.font_sm, label, c((255, 255, 255)), c((16, 18, 24)), center=r.center, offset=2)
 
-    def _draw_play_hud(self):
-        self._draw_play_hud_top(self.canvas)
-        self._draw_play_hud_bot(self.canvas, 0)
-
     def _draw_overlay_modal_ui(self, target, title, title_col, stats_lines, buttons):
         c = self._ui_c
         cx, cy = self.canvas_w // 2, self.canvas_h // 2
-        box = pygame.Rect(100, cy - 400, self.canvas_w - 200, 820)
-        draw_glass_rect(target, box, c((24, 30, 46, 232)), border_radius=28, dark_mode=True)
-        draw_outlined_text(target, self.font_title, title, c(title_col), c((12, 16, 24)), center=(cx, cy - 310), offset=3)
+        box = pygame.Rect(92, cy - 390, self.canvas_w - 184, 790)
+        draw_glass_rect(target, box, c((20, 20, 38, 236)), border_radius=28, dark_mode=True)
+        pygame.draw.rect(target, c((255, 68, 178)), box.inflate(-4, -4), 2, border_radius=26)
+        draw_outlined_text(target, self.font_title, title, c(title_col), c((12, 16, 24)), center=(cx, cy - 300), offset=3)
 
-        yy = cy - 232
+        yy = cy - 222
         for txt, col in stats_lines:
             s = self.font_md.render(txt, True, c(col))
             target.blit(s, s.get_rect(center=(cx, yy)))
-            yy += 52
+            yy += 50
 
         for bid, label, col, rect in buttons:
             hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
@@ -1238,76 +2171,95 @@ class PlasticBoardGame:
             draw_glass_rect(target, rect, c(col), border_radius=20, is_hovered=hov)
             draw_outlined_text(target, self.font_md, txt, c((255, 255, 255)), c((14, 18, 24)), center=rect.center, offset=2)
 
-    def _draw_overlay_modal(self, title, title_col, stats_lines, buttons):
-        self._blit_dim((8, 12, 20, 175))
-        self._draw_overlay_modal_ui(self.canvas, title, title_col, stats_lines, buttons)
+    def _heat_over_stats(self):
+        done_n = sum(1 for v in self.board.objectives.values() if v)
+        total_goals = len(self.park.OBJECTIVES_SPEC)
+        title = "LINE CLEARED!" if self._challenge_won else "SESSION COMPLETE!"
+        tcol = (115, 255, 175) if self._challenge_won else (78, 232, 255)
+        extra = f"Snake Gates: {self.gates_cleared}   |   Goals: {done_n}/{total_goals}"
+        if self.game_mode == "ENDLESS_RUN" and self.endless_mgr:
+            title = "WIPEOUT ON BOOZE BLVD!"
+            tcol = (255, 96, 178)
+            extra = f"Distance: {int(self.endless_mgr.distance_m)}m   |   Record: {self.endless_mgr.best['best_dist_m']}m"
+        elif self.game_mode == "MK_BATTLE" and self.battle_mgr:
+            title = "ROCK BATTLE!"
+            tcol = (120, 255, 175) if self._challenge_won else (255, 128, 178)
+            extra = self.battle_mgr.winner_text[:44]
+        elif self.game_mode == "BOARD_DUEL" and self.board_mgr:
+            title = "B.O.A.R.D. MATCH!"
+            tcol = (120, 255, 175) if self._challenge_won else (255, 128, 178)
+            extra = self.board_mgr.winner[:44]
 
-    def _draw_hacks_modal_ui(self, target):
-        c = self._ui_c
-        cx, cy = self.canvas_w // 2, self.canvas_h // 2
-        box = pygame.Rect(88, cy - 390, self.canvas_w - 176, 760)
-        draw_glass_rect(target, box, c((24, 28, 46, 238)), border_radius=28, dark_mode=True)
-        draw_outlined_text(target, self.font_lg, "SURPRISES & HACKS", c((255, 132, 210)), c((12, 16, 24)), center=(cx, cy - 320), offset=3)
+        best = self.high_scores.get(self._score_key(self.game_mode), 0)
+        mode_lbl = "ROCK BATTLE" if self.game_mode == "MK_BATTLE" else self.game_mode
+        stats = [
+            (self.park.TITLE, (140, 215, 255)),
+            (f"Final Score: {self.board.total_score:,}", (255, 232, 108)),
+            (f"Best Combo: {self.board.best_combo:,}", (225, 234, 246)),
+            (extra, (185, 215, 240)),
+            (f"Park Best ({mode_lbl}): {best:,}", (145, 255, 195)),
+        ]
+        return title, tcol, stats
 
-        sub = self.font_xs.render("Leftier's Bar Drinks, Bikini Drop & Physics Cheats (Ultra SE)", True, c((215, 224, 242)))
-        target.blit(sub, sub.get_rect(center=(cx, cy - 252)))
+    def _draw_active_modal_ui(self, target):
+        if self.app_state == "MENU":
+            self._draw_menu_ui(target)
+        elif self.app_state == "CAREER":
+            draw_career_screen(target, self)
+        elif self.app_state == "PARK_BUILDER":
+            draw_park_builder_screen(target, self)
+        elif self.app_state == "REPLAY":
+            draw_replay_screen(target, self)
+        elif self.app_state == "DESIGNER":
+            draw_designer_screen(target, self)
+        elif self.app_state == "LORE":
+            draw_lore_screen(target, self)
+        elif self.app_state == "HEAT_WAIT":
+            draw_heat_wait_screen(target, self)
+        elif self.app_state in ("ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING"):
+            draw_online_screens(target, self)
+        elif self.app_state == "PAUSED":
+            stats = [
+                (self.park.TITLE, (140, 215, 255)),
+                (f"Score: {self.board.total_score:,}   |   Best Combo: {self.board.best_combo:,}", (225, 232, 244)),
+            ]
+            self._draw_overlay_modal_ui(target, "PAUSED", (255, 224, 96), stats, self.pause_buttons)
+        elif self.app_state == "HEAT_OVER":
+            title, tcol, stats = self._heat_over_stats()
+            self._draw_overlay_modal_ui(target, title, tcol, stats, self.over_buttons)
 
-        toggles = {
-            "MOON": ("MOON GRAV", self.board.cheat_moon_grav),
-            "TURBO": ("TURBO SHED", self.board.cheat_turbo),
-            "MAGNET": ("MAGNET RAIL", self.board.cheat_magnet_rails),
-            "NO_BAIL": ("ZERO BAIL 3X", self.board.cheat_no_bail),
-        }
-        for bid, label, col, rect in self.hacks_buttons:
-            hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
-            txt = label
-            draw_col = col
-            active = False
-            if bid in toggles:
-                short_lbl, active = toggles[bid]
-                txt = f"{short_lbl}: {'ON' if active else 'OFF'}"
-                draw_col = (col[0], col[1], col[2], 240) if active else (58, 66, 86, 205)
-            draw_glass_rect(target, rect, c(draw_col), border_radius=18, is_hovered=(hov or active))
-            f = self.font_sm if self.font_sm.size(txt)[0] <= rect.width - 20 else self.font_xs
-            draw_outlined_text(target, f, txt, c((255, 255, 255)), c((14, 18, 24)), center=rect.center, offset=2)
-
-    def _draw_hacks_modal(self):
-        self._blit_dim((8, 12, 20, 182))
-        self._draw_hacks_modal_ui(self.canvas)
+    def _step_replay(self, dt):
+        if self.replay_pb is not None and self.replay_pb.frames:
+            if not self.replay_paused:
+                self.replay_t += dt * self.replay_speed
+            sample = self.replay_pb.sample_at(self.replay_t, loop=True)
+            self.board.x, self.board.y, self.board.z = sample.x, sample.y, sample.z
+            self.board.yaw, self.board.pitch, self.board.roll = sample.yaw, sample.pitch, sample.roll
+            self.board.visual_yaw_off = 0.0
+            self.board.set_custom_config(sample.custom)
+            self.cam.update(dt, self.board, self.park)
+        else:
+            self._set_menu_cam_pose()
 
     def _render_gpu_layers(self):
-        """Hardware GPU layer composition on Android via SDL2 Renderer + Textures."""
-        ww, wh = self.screen.get_size()
-        ww = max(1, ww)
-        wh = max(1, wh)
-
+        ww, wh = max(1, self.screen.get_size()[0]), max(1, self.screen.get_size()[1])
         if self.app_state == "MENU":
             self._world_freeze_key = None
             self._set_menu_cam_pose()
             self._render_world_to_canvas(show_gates=False, finger_points=None, scale_to_canvas=False)
             self._sdl_tex.update(self.world_surf)
+        elif self.app_state == "REPLAY":
+            self._world_freeze_key = None
+            self._render_world_to_canvas(show_gates=False, finger_points=None, scale_to_canvas=False)
+            self._sdl_tex.update(self.world_surf)
         elif self.app_state == "PLAY":
             self._world_freeze_key = None
-            self._render_world_to_canvas(show_gates=(self.game_mode == "SNAKE"), finger_points=None, scale_to_canvas=False)
+            self._render_world_to_canvas(show_gates=(self.game_mode in ("SNAKE", "HEAT_COMP")), finger_points=None, scale_to_canvas=False)
             self._sdl_tex.update(self.world_surf)
         else:
-            f_key = (
-                self.app_state,
-                self.park.LEVEL_ID,
-                self.game_mode,
-                int(self.board.x),
-                int(self.board.y),
-                int(self.board.z),
-                self.cam.mode,
-                self.stereo_rg,
-                self.stereo_strength,
-            )
+            f_key = (self.app_state, self.park.LEVEL_ID, self.game_mode, int(self.board.x), int(self.board.y), int(self.board.z), self.cam.mode, self.stereo_rg, self.stereo_strength)
             if f_key != self._world_freeze_key:
-                self._render_world_to_canvas(
-                    show_gates=(self.game_mode == "SNAKE" and self.app_state != "HOWTO"),
-                    finger_points=None,
-                    scale_to_canvas=False,
-                )
+                self._render_world_to_canvas(show_gates=(self.game_mode in ("SNAKE", "HEAT_COMP")), finger_points=None, scale_to_canvas=False)
                 self._sdl_tex.update(self.world_surf)
                 self._world_freeze_key = f_key
 
@@ -1315,82 +2267,40 @@ class PlasticBoardGame:
         self._sdl_tex.draw(dstrect=(0, 0, ww, wh))
 
         if self.app_state != "PLAY":
-            dim_rgba = (12, 16, 26, 150)
-            modal_key = None
+            dim_rgba = (12, 14, 26, 20 if self.app_state == "REPLAY" else 165)
             st_key = (self.stereo_rg, self.stereo_strength, self.ultra_edition)
-            if self.app_state == "MENU":
+            if self.app_state in ("MENU", "DESIGNER", "NET_CONNECTING", "ROOM_PROMPT", "REPLAY"):
                 modal_key = (
-                    "MENU",
+                    self.app_state,
+                    int(self.t_sec * 15),
                     self.level_idx,
-                    self.cam.mode,
-                    self.audio.muted,
-                    self.high_scores.get(self._score_key("SNAKE"), 0),
-                    self.high_scores.get(self._score_key("FREE"), 0),
+                    self.designer_focus_row,
+                    self.menu_focus,
+                    self.irc_room_input,
+                    self.replay_paused,
+                    self.replay_speed,
                     st_key,
                 )
-            elif self.app_state == "HOWTO":
-                dim_rgba = (10, 14, 22, 205)
-                modal_key = ("HOWTO", self.canvas_h, st_key)
-            elif self.app_state == "PAUSED":
-                dim_rgba = (8, 12, 20, 175)
-                modal_key = ("PAUSED", self.park.LEVEL_ID, self.board.total_score, self.board.best_combo, self.cam.mode, st_key)
-            elif self.app_state == "HACKS":
-                dim_rgba = (8, 12, 20, 182)
+            elif self.app_state in ("CAREER", "PARK_BUILDER"):
                 modal_key = (
-                    "HACKS",
-                    self.board.cheat_moon_grav,
-                    self.board.cheat_turbo,
-                    self.board.cheat_magnet_rails,
-                    self.board.cheat_no_bail,
+                    self.app_state,
+                    self.career_mgr.selected_idx,
+                    self.career_mgr.total_trophies(),
+                    len(self.builder_park_data.get("pieces", [])),
+                    self.builder_brush,
+                    self.builder_cursor,
+                    self.builder_status,
                     st_key,
                 )
-            elif self.app_state == "HEAT_OVER":
-                dim_rgba = (8, 12, 20, 175)
-                modal_key = (
-                    "HEAT_OVER",
-                    self.park.LEVEL_ID,
-                    self.game_mode,
-                    self.board.total_score,
-                    self.board.best_combo,
-                    self.gates_cleared,
-                    self._challenge_won,
-                    tuple(self.board.objectives.values()),
-                    st_key,
-                )
+            else:
+                modal_key = (self.app_state, self.level_idx, self.lore_tab, self.online_match_type, len(self.irc_browser_rooms), self.board.total_score, self.cam.mode, self.audio.muted, st_key)
 
             self._sdl_ren.draw_blend_mode = 1
             self._sdl_ren.draw_color = dim_rgba
             self._sdl_ren.fill_rect((0, 0, ww, wh))
-
             if modal_key != self._sdl_modal_key:
                 self.ui_canvas.fill((0, 0, 0, 0))
-                if self.app_state == "MENU":
-                    self._draw_menu_ui(self.ui_canvas)
-                elif self.app_state == "HOWTO":
-                    self._draw_howto_ui(self.ui_canvas)
-                elif self.app_state == "PAUSED":
-                    stats = [
-                        (self.park.TITLE, (140, 215, 255)),
-                        (f"Score: {self.board.total_score:,}   |   Best Combo: {self.board.best_combo:,}", (225, 232, 244)),
-                    ]
-                    self._draw_overlay_modal_ui(self.ui_canvas, "PAUSED", (255, 224, 96), stats, self.pause_buttons)
-                elif self.app_state == "HACKS":
-                    self._draw_hacks_modal_ui(self.ui_canvas)
-                elif self.app_state == "HEAT_OVER":
-                    done_n = sum(1 for v in self.board.objectives.values() if v)
-                    total_goals = len(self.park.OBJECTIVES_SPEC)
-                    title = "LINE CLEARED!" if self._challenge_won else "HEAT COMPLETE!"
-                    tcol = (115, 255, 175) if self._challenge_won else (78, 232, 255)
-                    best = self.high_scores.get(self._score_key(self.game_mode), 0)
-                    stats = [
-                        (self.park.TITLE, (140, 215, 255)),
-                        (f"Final Score: {self.board.total_score:,}", (255, 232, 108)),
-                        (f"Best Combo: {self.board.best_combo:,}", (225, 234, 246)),
-                        (f"Snake Gates: {self.gates_cleared}   |   Goals: {done_n}/{total_goals}", (185, 215, 240)),
-                        (f"Record ({self.game_mode}): {best:,}", (145, 255, 195)),
-                    ]
-                    self._draw_overlay_modal_ui(self.ui_canvas, title, tcol, stats, self.over_buttons)
-                self._sdl_modal_tex = None
+                self._draw_active_modal_ui(self.ui_canvas)
                 self._sdl_modal_tex = self._sdl_Texture_cls.from_surface(self._sdl_ren, self.ui_canvas)
                 self._sdl_modal_tex.blend_mode = 1
                 self._sdl_modal_key = modal_key
@@ -1402,12 +2312,14 @@ class PlasticBoardGame:
                 self.board.total_score,
                 self.board.best_combo,
                 self.board.lefty_stance,
-                self.board.cheat_no_bail,
-                self.board.has_active_cheats(),
-                int(self.heat_time * 10) if self.game_mode == "SNAKE" else 0,
+                int(self.heat_time * 10),
                 self.gates_cleared,
-                self.snake_chain,
                 self.active_gate_idx,
+                int(self.endless_mgr.distance_m) if self.endless_mgr else 0,
+                self.endless_mgr.hearts if self.endless_mgr else 0,
+                self.battle_mgr.player_balloons if self.battle_mgr else 0,
+                self.battle_mgr.player_item if self.battle_mgr else "",
+                self.board_mgr.status_banner() if self.board_mgr else "",
                 tuple(self.board.objectives.values()) if self.game_mode == "CHALLENGE" else (),
                 self.cam.mode,
                 self.show_touch_pads,
@@ -1427,15 +2339,9 @@ class PlasticBoardGame:
             dst_top_h = max(1, int(wh * (self._hud_top_h / float(self.canvas_h))))
             self._hud_top_tex.draw(dstrect=(0, 0, ww, dst_top_h))
 
-            if self.show_touch_pads or self.board.charging_pop:
-                bot_key = (
-                    self.canvas_h,
-                    self.show_touch_pads,
-                    self.stereo_rg,
-                    tuple(sorted(self.pad_holds.values())),
-                    bool(self.board.charging_pop),
-                    int((self.board.pop_charge - 0.65) * 40) if self.board.charging_pop else 0,
-                )
+            has_item = bool(self.game_mode == "MK_BATTLE" and self.battle_mgr and self.battle_mgr.player_item)
+            if self.show_touch_pads or self.board.charging_pop or has_item:
+                bot_key = (self.canvas_h, self.show_touch_pads, self.stereo_rg, has_item, self.battle_mgr.player_item if self.battle_mgr else "", tuple(sorted(self.pad_holds.values())), bool(self.board.charging_pop), int((self.board.pop_charge - 0.65) * 40) if self.board.charging_pop else 0)
                 if bot_key != self._hud_bot_key:
                     self._hud_bot_surf.fill((0, 0, 0, 0))
                     self._draw_play_hud_bot(self._hud_bot_surf, y_off=self.canvas_h - self._hud_bot_h)
@@ -1466,43 +2372,22 @@ class PlasticBoardGame:
                 self.world_surf = None
 
         if self.app_state == "MENU":
-            self._draw_menu()
-        elif self.app_state == "HOWTO":
-            self._draw_howto()
-        else:
+            self._set_menu_cam_pose()
+            self._render_world_to_canvas(show_gates=False)
+            self._blit_dim((12, 14, 26, 158))
+            self._draw_active_modal_ui(self.canvas)
+        elif self.app_state == "PLAY":
             finger_pts = [p["pos"] for p in self.pointers.values()]
-            self._render_world_to_canvas(
-                show_gates=(self.game_mode == "SNAKE"),
-                finger_points=finger_pts,
-            )
-            if self.world_surf is not None and finger_pts:
-                pad_dot = (255, 198, 68) if getattr(self.board, "lefty_stance", False) else (70, 225, 255)
-                for fx, fy in finger_pts:
-                    pygame.draw.circle(self.canvas, (255, 255, 255), (int(fx), int(fy)), 26, 3)
-                    pygame.draw.circle(self.canvas, pad_dot, (int(fx), int(fy)), 12)
-            self._draw_play_hud()
-            if self.app_state == "PAUSED":
-                stats = [
-                    (self.park.TITLE, (140, 215, 255)),
-                    (f"Score: {self.board.total_score:,}   |   Best Combo: {self.board.best_combo:,}", (225, 232, 244)),
-                ]
-                self._draw_overlay_modal("PAUSED", (255, 224, 96), stats, self.pause_buttons)
-            elif self.app_state == "HACKS":
-                self._draw_hacks_modal()
-            elif self.app_state == "HEAT_OVER":
-                done_n = sum(1 for v in self.board.objectives.values() if v)
-                total_goals = len(self.park.OBJECTIVES_SPEC)
-                title = "LINE CLEARED!" if self._challenge_won else "HEAT COMPLETE!"
-                tcol = (115, 255, 175) if self._challenge_won else (78, 232, 255)
-                best = self.high_scores.get(self._score_key(self.game_mode), 0)
-                stats = [
-                    (self.park.TITLE, (140, 215, 255)),
-                    (f"Final Score: {self.board.total_score:,}", (255, 232, 108)),
-                    (f"Best Combo: {self.board.best_combo:,}", (225, 234, 246)),
-                    (f"Snake Gates: {self.gates_cleared}   |   Goals: {done_n}/{total_goals}", (185, 215, 240)),
-                    (f"Record ({self.game_mode}): {best:,}", (145, 255, 195)),
-                ]
-                self._draw_overlay_modal(title, tcol, stats, self.over_buttons)
+            self._render_world_to_canvas(show_gates=(self.game_mode in ("SNAKE", "HEAT_COMP")), finger_points=finger_pts)
+            self._draw_play_hud_top(self.canvas)
+            self._draw_play_hud_bot(self.canvas, 0)
+        elif self.app_state == "REPLAY":
+            self._render_world_to_canvas(show_gates=False, finger_points=None)
+            self._draw_active_modal_ui(self.canvas)
+        else:
+            self._render_world_to_canvas(show_gates=(self.game_mode in ("SNAKE", "HEAT_COMP")), finger_points=None)
+            self._blit_dim((10, 12, 24, 188))
+            self._draw_active_modal_ui(self.canvas)
 
         if IS_MOBILE or IS_WEB:
             self.screen.blit(self.canvas, (0, 0))
@@ -1529,21 +2414,19 @@ class PlasticBoardGame:
             self.t_sec += dt
 
             self.audio.process_pending()
-            self.audio.update_music(self.app_state in ("MENU", "PLAY", "HOWTO"))
-
+            self.audio.update_music(self.app_state in ("MENU", "PLAY", "DESIGNER", "LORE", "CAREER", "PARK_BUILDER", "REPLAY", "ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING", "HEAT_WAIT"))
+            self._poll_irc_events()
             self._process_events()
             if self.app_state == "PLAY":
                 self._step_play(dt)
+            elif self.app_state == "REPLAY":
+                self._step_replay(dt)
 
             self._render_frame()
-            if IS_ANDROID and not self._fps_logged:
-                self._fps_frames += 1
-                if self._fps_frames >= 90:
-                    elapsed = max(0.001, pygame.time.get_ticks() / 1000.0 - self._fps_t0)
-                    print(f"[PBGF] 90f avg FPS={self._fps_frames / elapsed:.1f} sdl_tex={self._sdl_tex is not None} world={self.world_surf.get_size() if self.world_surf else None}")
-                    self._fps_logged = True
             await asyncio.sleep(0)
 
+        if self.net:
+            self.net.close()
         pygame.quit()
 
 
