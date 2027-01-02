@@ -1,4 +1,4 @@
-"""5-Stop Story Career / Boss Tour tying WinCurl 3 & Tool Dude Shed lore into progressive unlocks."""
+"""5-Stop Story Career Tour featuring original PBGF bosses (and brief WinCurl 3 cameos)."""
 
 import json
 import os
@@ -13,20 +13,20 @@ TOUR_STOPS = [
         "level_idx": 0,
         "mode": "FREE_SKATE",
         "target_score": 1800,
-        "boss": "Dr. Sludge",
-        "taunt": "Show me 1,800 points before my brine tank freezes your trucks!",
-        "reward": "SLUDGE WAX GOLD",
+        "boss": "Griptape Gord",
+        "taunt": "Score 1,800 points across the 24-pack tray — mind my spare hanger!",
+        "reward": "OTTOMAN GOLD TAPE",
         "color": (255, 206, 86),
     },
     {
         "idx": 1,
-        "title": "STOP 2: LEFTIER'S DUEL",
+        "title": "STOP 2: LEFTIER'S SHED DUEL",
         "level_idx": 1,
         "mode": "BOARD_MATCH",
         "target_score": 0,
-        "boss": "Syntax Terror",
-        "taunt": "Beat my trick callouts in Leftier's Shed Bar — IPAs on the line!",
-        "reward": "IRC KEYGEN BADGE",
+        "boss": "Lefty Vic",
+        "taunt": "Beat my trick callouts in Leftier's Shed Bar — IPAs on the winner!",
+        "reward": "SOUTHPAW TAP HANDLE",
         "color": (255, 86, 178),
     },
     {
@@ -35,9 +35,9 @@ TOUR_STOPS = [
         "level_idx": 2,
         "mode": "FREE_SKATE",
         "target_score": 3200,
-        "boss": "CEO Smogsworth",
-        "taunt": "Hit 3,200 points bombing my Glass Escalator or pay valet fees!",
-        "reward": "GOLDEN HOG-LINE",
+        "boss": "Roxanne Velvet",
+        "taunt": "Hit 3,200 points bombing my Glass Mall Escalator past the cones!",
+        "reward": "GLASS SPINE KEY",
         "color": (72, 232, 255),
     },
     {
@@ -46,19 +46,19 @@ TOUR_STOPS = [
         "level_idx": 3,
         "mode": "HEAT_COMP",
         "target_score": 0,
-        "boss": "Poly Mer & Tool Dude",
-        "taunt": "Win the 3-Heat Bikini & Oil-Slick Comp to claim Sandy Cove!",
-        "reward": "BIKINI CUP TROPHY",
+        "boss": "Sunny Slick & Tool Dude",
+        "taunt": "Win the 3-Heat Bikini & Oil-Slick Comp (WinCurl cameo guest judging)!",
+        "reward": "SPF-87 SANDY CUP",
         "color": (255, 138, 86),
     },
     {
         "idx": 4,
-        "title": "STOP 5: VELVET ROCK BOSS",
+        "title": "STOP 5: VELVET ROCK FINALE",
         "level_idx": 4,
         "mode": "MK_BATTLE",
         "target_score": 0,
-        "boss": "Baron Von Crude & Ashburn",
-        "taunt": "Final Boss 4-Skater Curling Rock Battle! Last board rolling wins 2027!",
+        "boss": "DJ Vinyl Tap (ft. Ashburn Cameo)",
+        "taunt": "4-Skater Curling Rock Battle Championship! Last board rolling wins 2027!",
         "reward": "2027 SHED CROWN",
         "color": (212, 128, 255),
     },
@@ -139,15 +139,15 @@ class CareerTourManager:
             return False, 0
         stop = TOUR_STOPS[stop_idx]
         mode = stop["mode"]
+        board_pts = int(getattr(board, "total_score", 0) + getattr(board, "combo_score", 0) * getattr(board, "combo_mult", 1))
         if mode == "FREE_SKATE":
-            total = int(board.score + board.combo_score)
-            return total >= stop["target_score"], total
+            return board_pts >= stop["target_score"], board_pts
         if mode == "BOARD_MATCH" and board_mgr is not None and board_mgr.finished:
-            return board_mgr.opp_letters >= 5, int(board.score + 2000)
-        if mode == "HEAT_COMP" and heat_mgr is not None and heat_mgr.comp_finished:
+            return board_mgr.opp_letters >= 5, int(getattr(board, "total_score", 0) + 2000)
+        if mode == "HEAT_COMP" and heat_mgr is not None and heat_mgr.heat_idx >= 3:
             winner = heat_mgr.standings()[0][0]
             return winner == "YOU", int(sum(heat_mgr.player_heats))
         if mode == "MK_BATTLE" and battle_mgr is not None and battle_mgr.finished:
             won = ("CHAMPION" in battle_mgr.winner_text) or ("YOU WIN" in battle_mgr.winner_text)
-            return won, int(battle_mgr.player_score + board.score)
+            return won, int(battle_mgr.player_score + getattr(board, "total_score", 0))
         return False, 0

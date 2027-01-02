@@ -55,6 +55,7 @@ from pygame.locals import (
     K_TAB,
     K_UP,
     K_a,
+    K_b,
     K_c,
     K_d,
     K_e,
@@ -423,6 +424,7 @@ class PlasticBoardGame:
 
         self.clock = pygame.time.Clock()
         self.audio = FingerboardAudioEngine()
+        self.audio.set_audio_vibe("menu", "MENU")
 
         self.font_title = CachedFont(pygame.font.Font(None, 72))
         self.font_lg = CachedFont(pygame.font.Font(None, 50))
@@ -458,7 +460,7 @@ class PlasticBoardGame:
         mw = 916
         mx0 = cx - mw // 2
         c3_w, c3_g = 294, 17
-        c4_w, c4_g = 218, 14
+        c5_w, c5_g = 172, 14
 
         self.menu_buttons = [
             # Row 1: Hero Play + Endless + Story Career (y = 434, h = 82)
@@ -478,20 +480,22 @@ class PlasticBoardGame:
             ("PARK_BUILDER", "PARK BUILDER", (44, 148, 206), pygame.Rect(mx0 + c3_w + c3_g, 744, c3_w, 68)),
             ("REPLAY", "REPLAY THEATRE", (156, 78, 206), pygame.Rect(mx0 + (c3_w + c3_g) * 2, 744, c3_w, 68)),
             # Row 5: Story & Quick Settings (y = 832, h = 60)
-            ("LORE", "STORY & HELP", (76, 92, 138), pygame.Rect(mx0, 832, c4_w, 60)),
-            ("CAM", "CAM: CHASE", (86, 78, 148), pygame.Rect(mx0 + c4_w + c4_g, 832, c4_w, 60)),
-            ("MUTE", "SFX: ON", (62, 76, 98), pygame.Rect(mx0 + (c4_w + c4_g) * 2, 832, c4_w, 60)),
-            ("STEREO", "3D R/G: OFF", (184, 108, 34), pygame.Rect(mx0 + (c4_w + c4_g) * 3, 832, c4_w, 60)),
+            ("LORE", "STORY & HELP", (76, 92, 138), pygame.Rect(mx0, 832, c5_w, 60)),
+            ("CAM", "CAM: CHASE", (86, 78, 148), pygame.Rect(mx0 + (c5_w + c5_g), 832, c5_w, 60)),
+            ("MUSIC_MUTE", "BGM: ON", (44, 142, 168), pygame.Rect(mx0 + (c5_w + c5_g) * 2, 832, c5_w, 60)),
+            ("MUTE", "SFX: ON", (62, 76, 98), pygame.Rect(mx0 + (c5_w + c5_g) * 3, 832, c5_w, 60)),
+            ("STEREO", "3D R/G: OFF", (184, 108, 34), pygame.Rect(mx0 + (c5_w + c5_g) * 4, 832, c5_w, 60)),
         ]
 
-        # Clean v5 HUD buttons (No Cheat Menu!)
+        # Clean v5 HUD buttons (separate Music & SFX toggles!)
         self.hud_buttons = [
             ("STEREO", pygame.Rect(428, 22, 274, 50)),
             ("CAM", pygame.Rect(W - 245, 22, 222, 50)),
+            ("MUSIC_MUTE", pygame.Rect(428, 80, 132, 46)),
+            ("MUTE", pygame.Rect(570, 80, 132, 46)),
             ("LEFTY", pygame.Rect(W - 245, 80, 106, 46)),
             ("PADS", pygame.Rect(W - 129, 80, 106, 46)),
-            ("MUTE", pygame.Rect(W - 245, 134, 106, 46)),
-            ("PAUSE", pygame.Rect(W - 129, 134, 106, 46)),
+            ("PAUSE", pygame.Rect(W - 245, 134, 222, 46)),
         ]
 
         self.touch_pads = [
@@ -503,10 +507,11 @@ class PlasticBoardGame:
         self.use_item_btn_rect = pygame.Rect(cx - 104, H - 140, 208, 108)
 
         self.pause_buttons = [
-            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 110, 440, 76)),
-            ("RESTART", "RESTART RUN", (38, 142, 208), pygame.Rect(cx - 220, cy - 18, 440, 76)),
-            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 74, 440, 76)),
-            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 166, 440, 76)),
+            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 98, 440, 62)),
+            ("MUSIC_MUTE", "BGM: ON", (44, 142, 168), pygame.Rect(cx - 220, cy - 26, 440, 62)),
+            ("RESTART", "RESTART RUN", (38, 142, 208), pygame.Rect(cx - 220, cy + 46, 440, 62)),
+            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 118, 440, 62)),
+            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 190, 440, 62)),
         ]
 
         self.over_buttons = [
@@ -564,6 +569,8 @@ class PlasticBoardGame:
         self.replay_t = 0.0
         self.replay_speed = 1.0
         self.replay_paused = False
+        if self.audio:
+            self.audio.set_audio_vibe(self.park.LEVEL_ID, "REPLAY")
         self.app_state = "REPLAY"
 
     def _builder_apply_cell(self, col, row):
@@ -681,6 +688,11 @@ class PlasticBoardGame:
             payload = self.ghost_rec.export_payload(self.board.total_score)
             if payload:
                 save_ghost(self.park.LEVEL_ID, payload)
+        if self.game_mode == "ENDLESS_RUN" and self.endless_mgr is not None:
+            self.endless_mgr._finish_record(self.board)
+        elif self.game_mode == "HEAT_COMP" and self.heat_mgr is not None:
+            self.heat_mgr.record_heat(self.board.total_score)
+
         if self.active_career_stop is not None:
             won_stop, sc_val = self.career_mgr.check_goal(
                 self.active_career_stop,
@@ -696,10 +708,7 @@ class PlasticBoardGame:
                 won = True
                 self._challenge_won = True
 
-        if self.game_mode == "ENDLESS_RUN" and self.endless_mgr is not None:
-            self.endless_mgr._finish_record(self.board)
-        elif self.game_mode == "HEAT_COMP" and self.heat_mgr is not None:
-            self.heat_mgr.record_heat(self.board.total_score)
+        if self.game_mode == "HEAT_COMP" and self.heat_mgr is not None:
             self.audio.update_loops(0.0, 0.0)
             self.app_state = "HEAT_WAIT"
             return
@@ -833,6 +842,8 @@ class PlasticBoardGame:
             self.app_state = "LORE"
         elif bid == "CAM":
             self.cam.cycle_mode()
+        elif bid == "MUSIC_MUTE":
+            self.audio.toggle_music_muted()
         elif bid == "MUTE":
             self.audio.set_muted(not self.audio.muted)
         elif bid == "STEREO":
@@ -1029,8 +1040,10 @@ class PlasticBoardGame:
                     self.audio.play_click()
                     if bid == "RESUME":
                         self.app_state = "PLAY"
+                    elif bid == "MUSIC_MUTE":
+                        self.audio.toggle_music_muted()
                     elif bid == "RESTART":
-                        self.start_run(self.game_mode)
+                        self.start_run(self.game_mode, career_stop_idx=self.active_career_stop)
                     elif bid == "CAM":
                         self.cam.cycle_mode()
                     elif bid == "MENU":
@@ -1043,7 +1056,7 @@ class PlasticBoardGame:
                 if rect.collidepoint(mx, my):
                     self.audio.play_click()
                     if bid == "RETRY":
-                        self.start_run(self.game_mode)
+                        self.start_run(self.game_mode, career_stop_idx=self.active_career_stop)
                     elif bid == "MENU":
                         self._go_to_menu()
                     return
@@ -1057,6 +1070,8 @@ class PlasticBoardGame:
                     self._toggle_stereo_rg()
                 elif bid == "CAM":
                     self.cam.cycle_mode()
+                elif bid == "MUSIC_MUTE":
+                    self.audio.toggle_music_muted()
                 elif bid == "LEFTY":
                     self.board.toggle_lefty()
                 elif bid == "PADS":
@@ -1466,6 +1481,13 @@ class PlasticBoardGame:
         if key == K_c:
             self.cam.cycle_mode()
             self.audio.play_hover()
+            return
+        if key == K_b:
+            muted_now = self.audio.toggle_music_muted()
+            self.audio.play_click()
+            self.board.banner_text = "MUSIC MUTED (SFX ON)" if muted_now else "CHIPTUNE MUSIC ON"
+            self.board.banner_timer = 1.4
+            self.board.banner_color = (255, 198, 96) if muted_now else (86, 244, 198)
             return
         if key == K_v:
             self._toggle_stereo_rg()
@@ -2019,6 +2041,9 @@ class PlasticBoardGame:
                 txt = f"TOUR ({self.career_mgr.total_trophies()}/{len(TOUR_STOPS)})"
             elif bid == "CAM":
                 txt = f"CAM: {self.cam.mode}"
+            elif bid == "MUSIC_MUTE":
+                txt = "BGM: OFF" if self.audio.music_muted else "BGM: ON"
+                bcol = (152, 58, 72) if self.audio.music_muted else (44, 142, 168)
             elif bid == "MUTE":
                 txt = f"SFX: {'OFF' if self.audio.muted else 'ON'}"
             elif bid == "STEREO":
@@ -2027,11 +2052,11 @@ class PlasticBoardGame:
             draw_glass_rect(target, rect, c(bcol), border_radius=18, is_hovered=(hov or focused or (bid == "STEREO" and self.stereo_rg)))
             if focused:
                 pygame.draw.rect(target, c((72, 236, 255)), rect, 3, border_radius=18)
-            f = self.font_md if bid == "SNAKE" else (self.font_sm if bid not in ("LORE", "CAM", "MUTE", "STEREO") else self.font_xs)
+            f = self.font_md if bid == "SNAKE" else (self.font_sm if bid not in ("LORE", "CAM", "MUSIC_MUTE", "MUTE", "STEREO") else self.font_xs)
             draw_outlined_text(target, f, txt, c((255, 255, 255)), c((16, 16, 26)), center=rect.center, offset=2)
 
         tag_lbl = ULTRA_BUILD_TAG if (self.ultra_edition or self.stereo_rg) else GAME_BUILD_TAG
-        foot_txt = f"{tag_lbl}  •  Arrows/D-Pad: Nav  •  1-6: Park  •  Z: Revert  •  V: 3D R/G"
+        foot_txt = f"{tag_lbl}  •  1-6: Park  •  B: Music Mute  •  Z: Revert  •  V: 3D R/G"
         foot = self.font_xs.render(foot_txt, True, c((212, 224, 244)))
         target.blit(foot, foot.get_rect(center=(cx, self.canvas_h - 36)))
 
@@ -2107,8 +2132,11 @@ class PlasticBoardGame:
             elif bid == "PADS":
                 label = "PADS:ON" if self.show_touch_pads else "PADS:OFF"
                 col = (42, 126, 168, 210) if self.show_touch_pads else (64, 70, 82, 190)
+            elif bid == "MUSIC_MUTE":
+                label = "BGM:OFF" if self.audio.music_muted else "BGM:ON"
+                col = (158, 64, 74, 210) if self.audio.music_muted else (44, 142, 168, 210)
             elif bid == "MUTE":
-                label = "MUTE" if self.audio.muted else "SFX"
+                label = "SFX:OFF" if self.audio.muted else "SFX:ON"
                 col = (168, 64, 64, 210) if self.audio.muted else (48, 138, 98, 210)
             draw_glass_rect(target, rect, c(col), border_radius=14, is_hovered=(hov or (bid == "STEREO" and self.stereo_rg)))
             draw_outlined_text(target, self.font_xs, label, c((255, 255, 255)), c((16, 20, 28)), center=rect.center, offset=1)
@@ -2167,8 +2195,9 @@ class PlasticBoardGame:
 
         for bid, label, col, rect in buttons:
             hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
-            txt = f"CAM: {self.cam.mode}" if bid == "CAM" else label
-            draw_glass_rect(target, rect, c(col), border_radius=20, is_hovered=hov)
+            txt = f"CAM: {self.cam.mode}" if bid == "CAM" else (("MUSIC: OFF (SFX ON)" if self.audio.music_muted else "MUSIC: ON") if bid == "MUSIC_MUTE" else label)
+            bcol = ((158, 64, 74) if self.audio.music_muted else (44, 142, 168)) if bid == "MUSIC_MUTE" else col
+            draw_glass_rect(target, rect, c(bcol), border_radius=20, is_hovered=hov)
             draw_outlined_text(target, self.font_md, txt, c((255, 255, 255)), c((14, 18, 24)), center=rect.center, offset=2)
 
     def _heat_over_stats(self):
@@ -2293,7 +2322,7 @@ class PlasticBoardGame:
                     st_key,
                 )
             else:
-                modal_key = (self.app_state, self.level_idx, self.lore_tab, self.online_match_type, len(self.irc_browser_rooms), self.board.total_score, self.cam.mode, self.audio.muted, st_key)
+                modal_key = (self.app_state, self.level_idx, self.lore_tab, self.online_match_type, len(self.irc_browser_rooms), self.board.total_score, self.cam.mode, self.audio.muted, self.audio.music_muted, st_key)
 
             self._sdl_ren.draw_blend_mode = 1
             self._sdl_ren.draw_color = dim_rgba
@@ -2324,6 +2353,7 @@ class PlasticBoardGame:
                 self.cam.mode,
                 self.show_touch_pads,
                 self.audio.muted,
+                self.audio.music_muted,
                 self.stereo_rg,
                 self.stereo_strength,
                 self.board.combo_score,

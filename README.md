@@ -12,7 +12,8 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch-sports fingerboarding 
 
 ## What's New in Version 5.0
 - **"Tool Dude / Tool Shed Guy" Parody Pass**: Rebranded the late-80s lounge mascot & default online persona (`TOOL DUDE 87`, `Tool Dude Bot`, `PB_ToolDude`, `Tool Shed Guy`) tying directly into *WinCurl 3*'s Shed Bar lore with zero third-party IP name-drops.
-- **5-Stop Story Career Tour (`CAREER TOUR`)**: Progressive 5-stage championship spanning all 5 skateparks (`Dr. Sludge` -> `Syntax Terror` -> `CEO Smogsworth` -> `Poly Mer & Tool Dude` -> `Baron Von Crude & Ashburn` Boss Rock Battle Finale), complete with atomic trophy persistence (`career_save.json`).
+- **5-Stop Story Career Tour (`TOUR`)**: Progressive 5-stage championship across Levels 1–5 featuring original PBGF bosses (`Griptape Gord`, `Lefty Vic`, `Roxanne Velvet`, `Sunny Slick & Tool Dude`, and `DJ Vinyl Tap` with brief *WinCurl 3* cameos from `Ashburn` and `Poly Mer`) and atomic trophy persistence (`career_save.json`).
+- **7 Unique Chiptune Soundtracks + Music-Only Mute (`B` / `BGM`)**: Custom procedural 8-bit chiptunes for the Menu (`96 BPM Chillwave`) and every stage (`Atrium Dorian Synth`, `Skate-Punk`, `Shed Boogie Blues`, `Surf-Rock Calypso`, `Disco Electro`, and `Turbo Pixel Shred`), with an independent **Music Mute (`B` key or `BGM` button in Menu/HUD/Pause)** that keeps SFX active.
 - **7x9 Modular Custom Park Builder (`PARK BUILDER`)**: Build, rotate, template-load (`MY SHED LOUNGE`, `CURLING HOUSE JAM`, `BIKINI QUARTERBOWL`), and skate up to 18 interactive 3D obstacles (`Kicker`, `Funbox`, `Coping Rail`, `Bikini Pop-Pad`, `24oz IPA Pylon`, `Curling House`, `Suntan Oil Pool`), saved atomically to `custom_park.json` and shareable live over IRC (`SHARE IRC`).
 - **Ghost Runs & 3D Replay Theatre (`REPLAY THEATRE`)**: 15 Hz keyframe recorder & interpolator (`ghost_best_<park>.json`) letting you race against your own translucent cyan Hologram Ghost or review best runs in Replay Theatre (`0.5x` / `1.0x` / `2.0x` speed, scrub bar, camera switching).
 - **4-Skater Curling Rock Battle + Bullseye House Ring**: Offline Rock Battle pits you against 3 AI rivals simultaneously while contesting a shifting **Curling House Ring** (`HOUSE SHOT! +250 +SHIELD`) with real stone-impact SFX.
@@ -38,7 +39,7 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch-sports fingerboarding 
 ## Controls
 - **2-Finger Carve (Touch)**: Drag two fingers together to push/carve, twist to steer/shuvit, flick up fast to Ollie, flick sideways in air to Kickflip/Heelflip.
 - **Gamepad (SDL / HID)**: Left Stick / Trackpad / D-Pad carve & push, `A` or `RT` Ollie, `X` or `RB` Kickflip / Use Curling Rock Item, `Y` or `LB` Heelflip, `B` Shuvit, `LT` Manual, `Back/Select` Camera, `Guide/R3` 3D R/G Toggle, `Start` Pause.
-- **Keyboard**: `WASD`/Arrows carve & push, `Space` Ollie, `Q/J` Kickflip, `E/L` Heelflip, `R/K` Shuvit, `Z` Revert 180, `G/Enter` Use Rock Battle Item, `Shift/M` Manual, `F` Lefty (`1.5x`), `C` Camera, `V` 3D R(L)/G(R), `[`/`]` 3D depth, `T` toggle touch pads, `X` reset.
+- **Keyboard**: `WASD`/Arrows carve & push, `Space` Ollie, `Q/J` Kickflip, `E/L` Heelflip, `R/K` Shuvit, `Z` Revert 180, `G/Enter` Use Rock Battle Item, `Shift/M` Manual, `F` Lefty (`1.5x`), `B` Mute Music ONLY (keeps SFX), `1-6` Park Select, `C` Camera, `V` 3D R(L)/G(R), `[`/`]` 3D depth, `T` toggle touch pads, `X` reset.
 
 ## License
 GNU General Public License v3.0 or later ([GPL-3.0-or-later](LICENSE)). **Free as in freedom and free as in beer — always.**

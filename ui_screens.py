@@ -346,9 +346,9 @@ def draw_lore_screen(target, game):
                 "Hardware HID trackpad pulses + SDL Rumble on Pop, Land, Grind & Crash!",
             ]),
             ("DESKTOP KEYBOARD & CYBER SHORTCUTS", (255, 118, 206), [
-                "WASD / Arrows: Carve & Push   |   Space: Charge/Ollie   |   M/Shift: Manual",
+                "WASD / Arrows: Carve & Push   |   Space: Charge/Ollie   |   Z: Revert 180",
                 "Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   G: Battle Item   F: Lefty 1.5x",
-                "C: Camera (CHASE Default)   V: 3D Red/Green   [ / ]: Depth   Esc/P: Pause",
+                "B: Mute Music   C: Camera (CHASE)   V: 3D R/G   [ / ]: Depth   Esc/P: Pause",
             ]),
         ]
         for hdr, hcol, lines in sections:
@@ -581,7 +581,7 @@ def draw_career_screen(target, game):
     cm = game.career_mgr
 
     draw_outlined_text(target, game.font_lg, "2027 SHED CAREER TOUR", c((255, 206, 86)), c((12, 12, 22)), center=(cx, 66), offset=3)
-    sub = f"WinCurl 3 x Tool Dude Story Mode   •   TROPHIES EARNED: {cm.total_trophies()} / {len(TOUR_STOPS)}"
+    sub = f"Tool Dude & Original Shed Crew Story Mode   •   TROPHIES EARNED: {cm.total_trophies()} / {len(TOUR_STOPS)}"
     t_sub = game.font_xs.render(sub, True, c((140, 236, 255)))
     target.blit(t_sub, t_sub.get_rect(center=(cx, 108)))
 

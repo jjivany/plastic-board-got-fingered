@@ -630,7 +630,7 @@ class BoardMatchManager:
             board.banner_timer = 1.8
             self._check_win()
 
-    def step(self, dt, board, audio):
+    def step(self, dt, board, audio, net=None):
         if self.finished:
             return
         # Update rival interpolation / gentle AI cruise
@@ -674,7 +674,7 @@ class BoardMatchManager:
                             board.banner_text = f"{self.opponent_name.upper()} STUCK IT! THEIR SET!"
                             board.banner_timer = 1.7
                         else:
-                            self.opp_letters += 1
+                            self.opp_letters = min(5, self.opp_letters + 1)
                             self.phase = "SET"
                             self.target_trick = ""
                             self.turn_timer = 15.0
@@ -690,16 +690,18 @@ class BoardMatchManager:
                 self.setter = "opp" if self.setter == "player" else "player"
                 self.turn_timer = 15.0
             elif self.setter == "opp":
-                self.player_letters += 1
+                self.player_letters = min(5, self.player_letters + 1)
                 self.phase = "SET"
                 self.target_trick = ""
                 self.turn_timer = 15.0
                 audio.play_bail()
                 board.banner_text = f"TIME OUT! YOU TAKE '{self.LETTERS[self.player_letters - 1]}'"
                 board.banner_timer = 1.8
+                if self.is_online and net and net.matched:
+                    net.send_action({"cmd": "bd_match_fail"})
                 self._check_win()
             elif not self.is_online:
-                self.opp_letters += 1
+                self.opp_letters = min(5, self.opp_letters + 1)
                 self.phase = "SET"
                 self.target_trick = ""
                 self.turn_timer = 15.0
@@ -707,7 +709,7 @@ class BoardMatchManager:
 
 
 class HeatCompManager:
-    """3-Heat Sandbox Competition Mode with WinCurl 3 x Neon Lounge rivals & Best 2/3 podium."""
+    """3-Heat Sandbox Competition Mode with PBGF rivals & Best 2/3 podium."""
 
     HEAT_TITLES = (
         "HEAT 1: FOREPLAY WARMUP",
@@ -729,14 +731,18 @@ class HeatCompManager:
                 "taunt": random.choice(prof["taunts"]),
             })
 
+    @property
+    def comp_finished(self):
+        return self.heat_idx >= 3
+
     def current_heat_title(self):
         return self.HEAT_TITLES[self.heat_idx % 3]
 
     def record_heat(self, player_score):
         self.player_heats.append(int(player_score))
-        base = max(1400, int(player_score * 0.72 + 900))
+        base = max(1200, min(3600, int(player_score * 0.62 + 750)))
         for rv in self.rivals:
-            sc = int(random.uniform(0.75, 1.18) * base * rv["skill"])
+            sc = int(random.uniform(0.75, 1.15) * base * rv["skill"])
             rv["heats"].append(sc)
         self.heat_idx += 1
 

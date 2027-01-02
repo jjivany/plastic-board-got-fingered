@@ -44,12 +44,25 @@ def _pack_mono_to_stereo_wav_bytes(samples, sample_rate=SAMPLE_RATE):
     return header + bytes(buf)
 
 
+TRACK_BY_LEVEL = {
+    "menu": "theme_menu",
+    "snaking_hangers": "theme_snaking_hangers",
+    "shed_bar": "theme_shed_bar",
+    "glass_escalator": "theme_glass_escalator",
+    "beach_sandbox": "theme_beach_sandbox",
+    "indoor_lounge": "theme_indoor_lounge",
+    "custom_park": "theme_turbo",
+    "endless_downhill": "theme_turbo",
+}
+
+
 class FingerboardAudioEngine:
-    """Manages continuous roll/grind loops, trick impacts, and background music."""
+    """Manages continuous roll/grind loops, trick impacts, and per-stage chiptune music."""
 
     def __init__(self, asset_dir=None):
         self.asset_dir = asset_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
         self.muted = False
+        self.music_muted = False
         self.master_volume = 0.85
         self.sfx_on = False
 
@@ -106,9 +119,17 @@ class FingerboardAudioEngine:
         self.snd_revert = None
         self.snd_trophy = None
         self.snd_music = None
+        self.snd_theme_menu = None
+        self.snd_theme_snaking_hangers = None
+        self.snd_theme_shed_bar = None
+        self.snd_theme_glass_escalator = None
+        self.snd_theme_beach_sandbox = None
+        self.snd_theme_indoor_lounge = None
+        self.snd_theme_turbo = None
 
         self._music_playing = False
         self._music_vibe_vol = 0.30
+        self._current_track_key = "theme_menu"
         self._load_or_synthesize()
 
     @classmethod
@@ -134,14 +155,29 @@ class FingerboardAudioEngine:
             "snd_revert": cls._synth_revert,
             "snd_trophy": cls._synth_trophy,
             "theme": cls._synth_theme,
+            "theme_menu": cls._synth_theme_menu,
+            "theme_snaking_hangers": cls._synth_theme_snaking_hangers,
+            "theme_shed_bar": cls._synth_theme_shed_bar,
+            "theme_glass_escalator": cls._synth_theme_glass_escalator,
+            "theme_beach_sandbox": cls._synth_theme_beach_sandbox,
+            "theme_indoor_lounge": cls._synth_theme_indoor_lounge,
+            "theme_turbo": cls._synth_theme_turbo,
         }
+
+    @staticmethod
+    def _attr_for_key(key):
+        if key == "theme":
+            return "snd_music"
+        if key.startswith("theme_"):
+            return f"snd_{key}"
+        return key
 
     def _load_or_synthesize(self):
         pending = []
         specs = self.synth_specs()
 
         for key, synth_fn in specs.items():
-            attr = "snd_music" if key == "theme" else key
+            attr = self._attr_for_key(key)
             loaded = False
             names = (f"{key}-pygbag.ogg", f"{key}.ogg", f"{key}.wav") if IS_WEB else (f"{key}.ogg", f"{key}.wav")
             for fname in names:
@@ -177,7 +213,7 @@ class FingerboardAudioEngine:
         if not self.sfx_on or IS_WEB:
             return
         for key in self.synth_specs():
-            attr = "snd_music" if key == "theme" else key
+            attr = self._attr_for_key(key)
             val = getattr(self, attr, None)
             if isinstance(val, io.BytesIO):
                 try:
@@ -206,8 +242,23 @@ class FingerboardAudioEngine:
             self.ch_grind.set_volume(0.0)
             self.ch_music.set_volume(0.0)
         else:
-            if self._music_playing:
-                self.ch_music.set_volume(self._vol(0.32))
+            if self._music_playing and not self.music_muted:
+                self.ch_music.set_volume(self._vol(self._music_vibe_vol))
+
+    def set_music_muted(self, muted):
+        """Mute or unmute background chiptune music independently from sound effects."""
+        self.music_muted = bool(muted)
+        if self.music_muted:
+            self.ch_music.stop()
+            self.ch_music.set_volume(0.0)
+            self._music_playing = False
+        else:
+            if self._music_playing and not self.muted:
+                self.ch_music.set_volume(self._vol(self._music_vibe_vol))
+
+    def toggle_music_muted(self):
+        self.set_music_muted(not self.music_muted)
+        return self.music_muted
 
     def update_loops(self, roll_intensity, grind_intensity):
         """Modulate continuous rolling & grinding loop volumes."""
@@ -215,8 +266,26 @@ class FingerboardAudioEngine:
         self.ch_roll.set_volume(self._vol(0.45 * max(0.0, min(1.0, roll_intensity))))
         self.ch_grind.set_volume(self._vol(0.62 * max(0.0, min(1.0, grind_intensity))))
 
+    def _active_music_sound(self):
+        snd = getattr(self, f"snd_{self._current_track_key}", None)
+        if snd is not None and not isinstance(snd, io.BytesIO):
+            return snd
+        if self.snd_music is not None and not isinstance(self.snd_music, io.BytesIO):
+            return self.snd_music
+        return None
+
     def set_audio_vibe(self, level_id="", game_mode=""):
-        """Adapt music presence dynamically per skatepark & mode."""
+        """Switch stage/menu chiptune track and dynamic presence smoothly."""
+        if game_mode in ("MENU", "CAREER", "DESIGNER", "LORE"):
+            new_key = "theme_menu"
+        else:
+            new_key = TRACK_BY_LEVEL.get(level_id, "theme_turbo")
+
+        if new_key != self._current_track_key:
+            self._current_track_key = new_key
+            self.ch_music.stop()
+            self._music_playing = False
+
         if game_mode in ("ENDLESS_RUN", "MK_BATTLE", "CAREER"):
             self._music_vibe_vol = 0.36
         elif level_id in ("indoor_lounge", "beach_sandbox"):
@@ -227,16 +296,16 @@ class FingerboardAudioEngine:
     def update_music(self, should_play):
         if not self.sfx_on:
             return
-        if should_play and not self.muted:
-            if (
-                self.snd_music is not None
-                and not isinstance(self.snd_music, io.BytesIO)
-                and not self.ch_music.get_busy()
-            ):
-                self.ch_music.play(self.snd_music, loops=-1)
+        if should_play and not self.muted and not self.music_muted:
+            snd = self._active_music_sound()
+            if snd is not None and not self.ch_music.get_busy():
+                self.ch_music.play(snd, loops=-1)
                 self._music_playing = True
             self.ch_music.set_volume(self._vol(self._music_vibe_vol))
         else:
+            if self.music_muted and self.ch_music.get_busy():
+                self.ch_music.stop()
+                self._music_playing = False
             self.ch_music.set_volume(0.0)
 
     def _play(self, snd, channel, vol=0.75):
@@ -521,63 +590,186 @@ class FingerboardAudioEngine:
         return _pack_mono_to_stereo_wav_bytes(samples)
 
     @staticmethod
-    def _synth_theme():
-        """Upbeat 4-bar lo-fi skate-punk synth bass + crisp drums loop (120 BPM, 8.0s)."""
-        rng = random.Random(808)
-        bpm = 120.0
-        step_dur = 60.0 / bpm / 2.0  # 8th note = 0.25s
-        steps = 32  # 4 bars of 4/4
-        dur = steps * step_dur
-        n = int(SAMPLE_RATE * dur)
+    def _compose_chiptune(bpm, bass_notes, lead_notes, arp_notes=None, seed=808, duty=0.25, kick_steps=(0, 3, 4), snare_steps=(2, 6), lead_decay=8.0, bass_mul=1.0):
+        """Procedural 8-bit chiptune synthesizer with pulse duties, triangle bass & crisp noise drums."""
+        rng = random.Random(seed)
+        step_dur = 60.0 / bpm / 2.0
+        steps = len(bass_notes)
+        n = int(SAMPLE_RATE * steps * step_dur)
         samples = [0.0] * n
-
-        # Classic skate-punk progression: C5 - G5 - A5 - F5 (in Hz bass notes)
-        bass_notes = [
-            130.81, 130.81, 130.81, 130.81, 146.83, 130.81, 164.81, 146.83,
-            98.00, 98.00, 98.00, 98.00, 110.00, 123.47, 130.81, 123.47,
-            110.00, 110.00, 110.00, 110.00, 130.81, 110.00, 98.00, 110.00,
-            87.31, 87.31, 87.31, 98.00, 110.00, 130.81, 146.83, 123.47,
-        ]
-        lead_notes = [
-            523.25, 0, 659.25, 0, 783.99, 659.25, 587.33, 523.25,
-            392.00, 0, 493.88, 0, 587.33, 523.25, 493.88, 392.00,
-            440.00, 0, 523.25, 0, 659.25, 587.33, 523.25, 440.00,
-            349.23, 440.00, 523.25, 0, 587.33, 523.25, 493.88, 392.00,
-        ]
 
         for i in range(n):
             t = i / SAMPLE_RATE
             step = min(steps - 1, int(t / step_dur))
             st = t - step * step_dur
 
-            # Punchy bass saw/triangle hybrid
-            bf = bass_notes[step]
-            b_env = math.exp(-st * 6.5) * min(1.0, st / 0.006)
-            b_phase = (t * bf) % 1.0
-            bass = (2.0 * b_phase - 1.0) * 0.45 + math.sin(2.0 * math.pi * bf * t) * 0.55
+            # 8-bit quantized triangle + soft pulse bass
+            bf = bass_notes[step] * bass_mul
+            bass = 0.0
+            if bf > 0:
+                b_env = math.exp(-st * 6.0) * min(1.0, st / 0.006)
+                ph = (t * bf) % 1.0
+                tri = 1.0 - 4.0 * abs(ph - 0.5)
+                pls = 0.7 if ph < 0.35 else -0.7
+                bass = (tri * 0.65 + pls * 0.35) * b_env * 0.32
 
-            # Skate chiptune lead pluck
+            # Primary pulse melody voice
             lf = lead_notes[step]
             lead = 0.0
             if lf > 0:
-                l_env = math.exp(-st * 8.0) * min(1.0, st / 0.005)
-                sq = 1.0 if ((t * lf) % 1.0) < 0.38 else -1.0
-                lead = sq * l_env * 0.16
+                l_env = math.exp(-st * lead_decay) * min(1.0, st / 0.005)
+                sq = 1.0 if ((t * lf) % 1.0) < duty else -1.0
+                lead = sq * l_env * 0.17
 
-            # Kick on beats 0, 4 (with 8th push on 3, 4) and Snare on 2, 6
+            # Secondary sparkling arpeggio voice
+            arp = 0.0
+            if arp_notes is not None and arp_notes[step] > 0:
+                af = arp_notes[step]
+                a_env = math.exp(-st * 11.0) * min(1.0, st / 0.004)
+                arp = (1.0 if ((t * af) % 1.0) < 0.125 else -1.0) * a_env * 0.11
+
+            # Lo-fi noise + pitch-swept drums
             bar_step = step % 8
             kick = 0.0
-            if bar_step in (0, 3, 4):
-                kf = 55.0 + 130.0 * math.exp(-st * 38.0)
-                kick = math.sin(2.0 * math.pi * kf * st) * math.exp(-st * 22.0) * 0.42
+            if bar_step in kick_steps:
+                kf = 52.0 + 135.0 * math.exp(-st * 40.0)
+                kick = math.sin(2.0 * math.pi * kf * st) * math.exp(-st * 22.0) * 0.40
             snare = 0.0
-            if bar_step in (2, 6):
-                snare = (rng.uniform(-1.0, 1.0) * 0.65 + math.sin(2.0 * math.pi * 185.0 * st) * 0.35) * math.exp(-st * 24.0) * 0.30
-            hat = rng.uniform(-1.0, 1.0) * math.exp(-st * 75.0) * 0.10
+            if bar_step in snare_steps:
+                snare = (rng.uniform(-1.0, 1.0) * 0.68 + math.sin(2.0 * math.pi * 195.0 * st) * 0.32) * math.exp(-st * 24.0) * 0.28
+            hat = rng.uniform(-1.0, 1.0) * math.exp(-st * 78.0) * 0.09
 
-            samples[i] = max(-0.95, min(0.95, bass * b_env * 0.34 + lead + kick + snare + hat))
+            samples[i] = max(-0.95, min(0.95, bass + lead + arp + kick + snare + hat))
 
         return _pack_mono_to_stereo_wav_bytes(samples)
+
+    @classmethod
+    def _synth_theme(cls):
+        return cls._synth_theme_snaking_hangers()
+
+    @classmethod
+    def _synth_theme_menu(cls):
+        """96 BPM 2027 Neon Lounge Chillwave Chiptune (Dm7 - G7 - Bbmaj7 - A7)."""
+        bass = [
+            146.83, 0, 146.83, 174.61, 146.83, 0, 220.00, 196.00,
+            98.00, 0, 98.00, 123.47, 146.83, 0, 174.61, 146.83,
+            116.54, 0, 116.54, 146.83, 174.61, 0, 146.83, 116.54,
+            110.00, 0, 138.59, 164.81, 220.00, 196.00, 164.81, 138.59,
+        ]
+        lead = [
+            587.33, 698.46, 880.00, 0, 698.46, 587.33, 523.25, 0,
+            392.00, 493.88, 587.33, 0, 698.46, 587.33, 493.88, 0,
+            466.16, 587.33, 698.46, 0, 880.00, 698.46, 587.33, 0,
+            440.00, 554.37, 659.25, 880.00, 659.25, 554.37, 440.00, 0,
+        ]
+        arp = [n * 0.5 if n else 0 for n in lead]
+        return cls._compose_chiptune(96.0, bass, lead, arp, seed=101, duty=0.50, kick_steps=(0, 4), snare_steps=(2, 6), lead_decay=5.2)
+
+    @classmethod
+    def _synth_theme_snaking_hangers(cls):
+        """Level 1: 124 BPM Attic Skate-Punk Chiptune (C5 - G5 - Am - F)."""
+        bass = [
+            130.81, 130.81, 130.81, 130.81, 146.83, 130.81, 164.81, 146.83,
+            98.00, 98.00, 98.00, 98.00, 110.00, 123.47, 130.81, 123.47,
+            110.00, 110.00, 110.00, 110.00, 130.81, 110.00, 98.00, 110.00,
+            87.31, 87.31, 87.31, 98.00, 110.00, 130.81, 146.83, 123.47,
+        ]
+        lead = [
+            523.25, 0, 659.25, 0, 783.99, 659.25, 587.33, 523.25,
+            392.00, 0, 493.88, 0, 587.33, 523.25, 493.88, 392.00,
+            440.00, 0, 523.25, 0, 659.25, 587.33, 523.25, 440.00,
+            349.23, 440.00, 523.25, 0, 587.33, 523.25, 493.88, 392.00,
+        ]
+        return cls._compose_chiptune(124.0, bass, lead, seed=808, duty=0.25, kick_steps=(0, 3, 4), snare_steps=(2, 6))
+
+    @classmethod
+    def _synth_theme_shed_bar(cls):
+        """Level 2: 114 BPM Shed Bar Boogie Blues Chiptune (A7 - D7 - E7 - A7)."""
+        bass = [
+            110.00, 138.59, 164.81, 185.00, 196.00, 185.00, 164.81, 138.59,
+            146.83, 185.00, 220.00, 246.94, 261.63, 246.94, 220.00, 185.00,
+            164.81, 207.65, 246.94, 277.18, 293.66, 277.18, 246.94, 207.65,
+            110.00, 138.59, 164.81, 196.00, 164.81, 146.83, 130.81, 98.00,
+        ]
+        lead = [
+            440.00, 523.25, 587.33, 622.25, 587.33, 523.25, 440.00, 0,
+            587.33, 0, 698.46, 783.99, 698.46, 587.33, 523.25, 440.00,
+            659.25, 783.99, 880.00, 0, 783.99, 659.25, 587.33, 523.25,
+            440.00, 392.00, 440.00, 523.25, 587.33, 523.25, 440.00, 0,
+        ]
+        return cls._compose_chiptune(114.0, bass, lead, seed=202, duty=0.125, kick_steps=(0, 3, 5), snare_steps=(2, 6), lead_decay=9.5)
+
+    @classmethod
+    def _synth_theme_glass_escalator(cls):
+        """Level 3: 120 BPM Neon Mall Elevator Atrium Synth Chiptune (E Dorian)."""
+        bass = [
+            164.81, 0, 246.94, 164.81, 220.00, 0, 246.94, 196.00,
+            146.83, 0, 220.00, 146.83, 196.00, 0, 220.00, 185.00,
+            130.81, 0, 196.00, 130.81, 164.81, 0, 196.00, 146.83,
+            123.47, 0, 185.00, 146.83, 164.81, 185.00, 220.00, 246.94,
+        ]
+        lead = [
+            659.25, 783.99, 987.77, 1174.66, 987.77, 783.99, 659.25, 587.33,
+            587.33, 739.99, 880.00, 1108.73, 880.00, 739.99, 587.33, 523.25,
+            523.25, 659.25, 783.99, 987.77, 783.99, 659.25, 523.25, 493.88,
+            493.88, 587.33, 739.99, 880.00, 987.77, 880.00, 739.99, 659.25,
+        ]
+        arp = [1318.51, 0, 987.77, 0] * 8
+        return cls._compose_chiptune(120.0, bass, lead, arp, seed=303, duty=0.50, kick_steps=(0, 4), snare_steps=(2, 6), lead_decay=7.0)
+
+    @classmethod
+    def _synth_theme_beach_sandbox(cls):
+        """Level 4: 132 BPM Sandy Cove Surf-Rock Calypso Chiptune (F - Bb - C - G)."""
+        bass = [
+            174.61, 174.61, 220.00, 261.63, 174.61, 220.00, 261.63, 220.00,
+            116.54, 116.54, 146.83, 174.61, 116.54, 146.83, 174.61, 146.83,
+            130.81, 130.81, 164.81, 196.00, 130.81, 164.81, 196.00, 164.81,
+            196.00, 174.61, 164.81, 146.83, 130.81, 146.83, 164.81, 196.00,
+        ]
+        lead = [
+            698.46, 698.46, 880.00, 1046.50, 880.00, 698.46, 587.33, 698.46,
+            466.16, 587.33, 698.46, 932.33, 698.46, 587.33, 523.25, 0,
+            523.25, 659.25, 783.99, 1046.50, 783.99, 659.25, 587.33, 523.25,
+            783.99, 698.46, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99,
+        ]
+        arp = [1046.50 if i % 2 == 0 else 880.00 for i in range(32)]
+        return cls._compose_chiptune(132.0, bass, lead, arp, seed=404, duty=0.125, kick_steps=(0, 3, 4, 6), snare_steps=(2, 6), lead_decay=9.0)
+
+    @classmethod
+    def _synth_theme_indoor_lounge(cls):
+        """Level 5: 126 BPM Club Velvet Disco Electro Chiptune (F#m four-on-the-floor)."""
+        bass = [
+            92.50, 185.00, 92.50, 185.00, 92.50, 185.00, 110.00, 123.47,
+            146.83, 293.66, 146.83, 293.66, 110.00, 220.00, 110.00, 220.00,
+            123.47, 246.94, 123.47, 246.94, 110.00, 220.00, 98.00, 110.00,
+            82.41, 164.81, 82.41, 164.81, 92.50, 110.00, 123.47, 138.59,
+        ]
+        lead = [
+            739.99, 0, 880.00, 739.99, 1108.73, 0, 880.00, 0,
+            587.33, 739.99, 880.00, 0, 880.00, 659.25, 554.37, 0,
+            493.88, 659.25, 739.99, 0, 880.00, 739.99, 659.25, 554.37,
+            659.25, 0, 739.99, 880.00, 1108.73, 880.00, 739.99, 659.25,
+        ]
+        arp = [1108.73, 880.00, 739.99, 554.37] * 8
+        return cls._compose_chiptune(126.0, bass, lead, arp, seed=505, duty=0.50, kick_steps=(0, 2, 4, 6), snare_steps=(2, 6), lead_decay=7.5)
+
+    @classmethod
+    def _synth_theme_turbo(cls):
+        """Level 6 & Endless Mode: 142 BPM Turbo Pixel Shred Chiptune (Am arcade lead)."""
+        bass = [
+            110.00, 220.00, 110.00, 220.00, 130.81, 261.63, 146.83, 293.66,
+            98.00, 196.00, 98.00, 196.00, 123.47, 246.94, 146.83, 293.66,
+            87.31, 174.61, 87.31, 174.61, 110.00, 220.00, 130.81, 261.63,
+            82.41, 164.81, 98.00, 196.00, 110.00, 130.81, 146.83, 164.81,
+        ]
+        lead = [
+            880.00, 1046.50, 1318.51, 1046.50, 880.00, 783.99, 880.00, 1046.50,
+            783.99, 987.77, 1174.66, 987.77, 783.99, 659.25, 783.99, 987.77,
+            698.46, 880.00, 1046.50, 880.00, 698.46, 587.33, 698.46, 880.00,
+            659.25, 783.99, 987.77, 1174.66, 1318.51, 1174.66, 1046.50, 987.77,
+        ]
+        arp = [1760.00 if i % 4 == 0 else (1318.51 if i % 2 == 0 else 880.00) for i in range(32)]
+        return cls._compose_chiptune(142.0, bass, lead, arp, seed=606, duty=0.25, kick_steps=(0, 3, 4, 7), snare_steps=(2, 6), lead_decay=10.5)
 
     @staticmethod
     def _synth_rock_hit():
