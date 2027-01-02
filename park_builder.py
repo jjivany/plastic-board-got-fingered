@@ -69,7 +69,7 @@ PIECE_TYPES = {
 
 PARK_TEMPLATES = [
     {
-        "name": "MY SHED LOUNGE",
+        "name": "MY SHED BAR",
         "pieces": [
             {"type": "KICKER", "col": 3, "row": 6, "rot": 0},
             {"type": "FUNBOX", "col": 3, "row": 4, "rot": 0},
@@ -137,7 +137,7 @@ def normalize_park_data(raw):
     """Validate and sanitize a custom park dictionary."""
     if not isinstance(raw, dict):
         return default_park_data()
-    raw_name = str(raw.get("name", "MY SHED LOUNGE")).strip()[:20] or "MY SHED LOUNGE"
+    raw_name = str(raw.get("name", "MY SHED BAR")).strip()[:20] or "MY SHED BAR"
     seen_cells = set()
     clean_pieces = []
     for item in raw.get("pieces", []):

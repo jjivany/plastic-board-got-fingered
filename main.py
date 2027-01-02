@@ -1,4 +1,4 @@
-"""Plastic Board Got Fingered — Version 5.0 (Tool Dude Cyber Lounge Edition).
+"""Plastic Board Got Fingered (PBGF) — Version 6.0.
 
 Levels:
 - Level 1: Snaking Hangers (24-Pack Tray, Brick Plane, Popsicle Ramp & White Hanger)
@@ -153,8 +153,8 @@ from ui_screens import (
 )
 
 GAME_TITLE = "Plastic Board Got Fingered"
-GAME_BUILD_TAG = "v5.0 • CYBER LOUNGE"
-ULTRA_BUILD_TAG = "v5.0 • 3D R(L)/G(R)"
+GAME_BUILD_TAG = "v6.0 • PBGF"
+ULTRA_BUILD_TAG = "v6.0 • 3D R(L)/G(R)"
 
 
 class PlasticBoardGame:
@@ -1109,7 +1109,7 @@ class PlasticBoardGame:
 
     def _start_irc_connect(self, is_host, room_name):
         mt_irc = {"BOARD_DUEL": "BOARD", "MK_BATTLE": "BATTLE", "FREE": "FREESKATE"}.get(self.online_match_type, "BOARD")
-        nick = os.environ.get("USER", "ToolDude")
+        nick = os.environ.get("USER", "ToolShedGuy")
         self.app_state = "NET_CONNECTING"
         self.net.connect(
             username=nick,
@@ -1144,7 +1144,7 @@ class PlasticBoardGame:
                     self.irc_browser_err = ""
                     self.irc_browser_loading = True
                     self.app_state = "SERVER_BROWSER"
-                    self.net.connect(os.environ.get("USER", "ToolDude"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
+                    self.net.connect(os.environ.get("USER", "ToolShedGuy"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
                 elif kind == "BACK":
                     self.net.close()
                     self.app_state = "MENU"
@@ -1162,7 +1162,7 @@ class PlasticBoardGame:
                     self.irc_browser_rooms = []
                     self.irc_browser_err = ""
                     self.irc_browser_loading = True
-                    self.net.connect(os.environ.get("USER", "ToolDude"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
+                    self.net.connect(os.environ.get("USER", "ToolShedGuy"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
                 elif kind == "BACK":
                     self.net.close()
                     self.app_state = "ONLINE_MENU"

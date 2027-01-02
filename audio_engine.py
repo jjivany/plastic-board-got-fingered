@@ -6,6 +6,7 @@ Follows WinCurl 3's hybrid audio design:
 """
 
 import io
+import json
 import math
 import os
 import random
@@ -56,13 +57,23 @@ TRACK_BY_LEVEL = {
 }
 
 
+def _audio_prefs_path():
+    if IS_WEB:
+        return None
+    if IS_ANDROID:
+        cfg_dir = os.environ.get("ANDROID_PRIVATE", os.path.dirname(os.path.abspath(__file__)))
+    else:
+        cfg_dir = os.path.join(os.path.expanduser("~"), ".config", "plastic_board_got_fingered")
+    return os.path.join(cfg_dir, "audio_prefs.json")
+
+
 class FingerboardAudioEngine:
     """Manages continuous roll/grind loops, trick impacts, and per-stage chiptune music."""
 
     def __init__(self, asset_dir=None):
         self.asset_dir = asset_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
         self.muted = False
-        self.music_muted = False
+        self.music_muted = self._load_music_muted_pref()
         self.master_volume = 0.85
         self.sfx_on = False
 
@@ -245,9 +256,37 @@ class FingerboardAudioEngine:
             if self._music_playing and not self.music_muted:
                 self.ch_music.set_volume(self._vol(self._music_vibe_vol))
 
+    @staticmethod
+    def _load_music_muted_pref():
+        path = _audio_prefs_path()
+        try:
+            if path and os.path.isfile(path):
+                with open(path, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+                if isinstance(data, dict):
+                    return bool(data.get("music_muted", False))
+        except Exception:
+            pass
+        return False
+
+    @staticmethod
+    def _save_music_muted_pref(muted):
+        path = _audio_prefs_path()
+        if not path:
+            return
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"v": 6, "music_muted": bool(muted)}, fh, indent=2)
+            os.replace(tmp, path)
+        except Exception:
+            pass
+
     def set_music_muted(self, muted):
         """Mute or unmute background chiptune music independently from sound effects."""
         self.music_muted = bool(muted)
+        self._save_music_muted_pref(self.music_muted)
         if self.music_muted:
             self.ch_music.stop()
             self.ch_music.set_volume(0.0)
@@ -649,7 +688,7 @@ class FingerboardAudioEngine:
 
     @classmethod
     def _synth_theme_menu(cls):
-        """96 BPM 2027 Neon Lounge Chillwave Chiptune (Dm7 - G7 - Bbmaj7 - A7)."""
+        """96 BPM 2027 PBGF Tool Shed Bar Chillwave Chiptune (Dm7 - G7 - Bbmaj7 - A7)."""
         bass = [
             146.83, 0, 146.83, 174.61, 146.83, 0, 220.00, 196.00,
             98.00, 0, 98.00, 123.47, 146.83, 0, 174.61, 146.83,

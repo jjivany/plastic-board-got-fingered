@@ -28,7 +28,7 @@ class PBGFIRCManager:
         self.joined_channel = False
         self.username = ""
         self.opponent = ""
-        self.channel = "#pbgf_lounge"
+        self.channel = "#pbgf_shedbar"
         self.room_display = ""
         self.connection_error = ""
         self.tx_queue = queue.Queue()
@@ -54,7 +54,7 @@ class PBGFIRCManager:
         self.close()
 
         clean_user = "".join(c for c in str(username) if c.isalnum())[:10]
-        self.username = f"PB_{clean_user}" if clean_user else f"PB_ToolDude{random.randint(10, 99)}"
+        self.username = f"PB_{clean_user}" if clean_user else f"PB_ToolShedGuy{random.randint(10, 99)}"
 
         safe_room = "".join(c for c in str(room_name) if c.isalnum())[:18] or "shedbar"
         self.channel = f"{CHAN_PREFIX}{safe_room}"
@@ -255,7 +255,7 @@ class PBGFIRCManager:
                         target = parts[2]
                         msg_content = line.split(" :", 1)[1] if " :" in line else parts[3]
                         if msg_content.startswith("\x01VERSION\x01"):
-                            safe_send(f"NOTICE {sender} :\x01VERSION PlasticBoardGotFingered v0.5.0\x01")
+                            safe_send(f"NOTICE {sender} :\x01VERSION PlasticBoardGotFingered v0.6.0\x01")
                             continue
                         try:
                             msg_data = self.decode_msg(msg_content)

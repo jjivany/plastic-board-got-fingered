@@ -1,4 +1,4 @@
-"""Plastic Board Got Fingered — Version 5.0 (GPLv3: free as in freedom and beer)."""
+"""Plastic Board Got Fingered (PBGF) — Version 6.0 (GPLv3: free as in freedom and beer)."""
 
 import os
 import sys

@@ -118,6 +118,7 @@ COEP_SHIM_SCRIPT = f"""{COEP_SHIM_MARKER}<script type="application/javascript">
 
 def patch_web_dir(web_dir, apk_stem="pbgf_web"):
     """Rename .apk -> .data and patch index.html for itch.io COEP and touch controls."""
+    apk_stem = os.path.basename(os.path.normpath(apk_stem)) or "pbgf_web"
     apk_path = os.path.join(web_dir, f"{apk_stem}.apk")
     data_path = os.path.join(web_dir, f"{apk_stem}.data")
     if os.path.exists(apk_path):

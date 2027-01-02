@@ -46,7 +46,7 @@ TOUR_STOPS = [
         "level_idx": 3,
         "mode": "HEAT_COMP",
         "target_score": 0,
-        "boss": "Sunny Slick & Tool Dude",
+        "boss": "Sunny Slick & The Tool Shed Guy",
         "taunt": "Win the 3-Heat Bikini & Oil-Slick Comp (WinCurl cameo guest judging)!",
         "reward": "SPF-87 SANDY CUP",
         "color": (255, 138, 86),

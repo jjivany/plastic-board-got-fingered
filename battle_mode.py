@@ -513,7 +513,7 @@ class BoardMatchManager:
 
     LETTERS = "BOARD"
 
-    def __init__(self, park, is_host=True, is_online=False, opponent_name="Tool Dude Bot", opponent_cfg=None):
+    def __init__(self, park, is_host=True, is_online=False, opponent_name="Tool Shed Guy Bot", opponent_cfg=None):
         self.park = park
         self.is_online = is_online
         self.opponent_name = opponent_name

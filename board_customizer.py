@@ -94,7 +94,7 @@ PRESET_PROFILES = [
         "tune_idx": 0,
     },
     {
-        "name": "TOOL DUDE 87",
+        "name": "TOOL SHED GUY 87",
         "deck_idx": 1,
         "ply_idx": 1,
         "grip_style": "LIPS & KISS",
@@ -235,7 +235,7 @@ def save_board_config(base_dir, cfg):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"version": 5, "active": clean}, f, indent=2)
+            json.dump({"version": 6, "active": clean}, f, indent=2)
         os.replace(tmp, path)
     except Exception:
         pass

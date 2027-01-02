@@ -1,4 +1,4 @@
-"""Version 5.0 modal screens & Cyberpunk Neon Lounge helpers for PBGF."""
+"""Version 6.0 modal screens & Tool Shed Bar UI helpers for PBGF."""
 
 import math
 import random
@@ -107,7 +107,7 @@ def _get_header_brick_bg(game, rect):
 
 
 def draw_neon_2027_header(target, game, rect):
-    """Draw realistic cyberpunk alley brick glass-tube neon sign (pure in-universe lounge)."""
+    """Draw realistic wet brick glass-tube neon sign (PBGF Tool Shed Bar)."""
     c = game._ui_c
     t_sec = game.t_sec
     pulse = 0.88 + 0.12 * math.sin(t_sec * 4.4)
@@ -138,7 +138,7 @@ def draw_neon_2027_header(target, game, rect):
         pygame.draw.circle(target, c((255, 224, 96)), (sx + dx * 10, sy + dy * 10), 2)
 
     cx = rect.centerx
-    sub_strip = "OPEN LATE 2027  •  SHED BAR & CYBER LOUNGE"
+    sub_strip = "OPEN LATE 2027  •  PBGF TOOL SHED BAR"
     top_pill = pygame.Rect(cx - 245, rect.top + 16, 490, 28)
     pygame.draw.rect(target, c((28, 12, 36)), top_pill, border_radius=12)
     pygame.draw.rect(target, pink_halo, top_pill, 1, border_radius=12)
@@ -185,7 +185,7 @@ def draw_neon_2027_header(target, game, rect):
     pygame.draw.circle(target, c((255, 206, 56)), (tx0 - 16, ty0 + 14), 5)
     pygame.draw.circle(target, c((255, 206, 56)), (tx0 + 16, ty0 + 14), 5)
 
-    # Live randomized WinCurl x Cyber Lounge ticker line
+    # Live randomized PBGF x WinCurl 3 ticker line
     if not hasattr(game, "_quote_offset"):
         game._quote_offset = random.randrange(len(CHEEKY_ANNOUNCEMENTS))
     q_idx = (game._quote_offset + int(t_sec // 5.5)) % len(CHEEKY_ANNOUNCEMENTS)
@@ -345,7 +345,7 @@ def draw_lore_screen(target, game):
                 "B: Shuvit   |   LT: Manual   |   Back/Select: Camera   |   Guide/R3: 3D",
                 "Hardware HID trackpad pulses + SDL Rumble on Pop, Land, Grind & Crash!",
             ]),
-            ("DESKTOP KEYBOARD & CYBER SHORTCUTS", (255, 118, 206), [
+            ("DESKTOP KEYBOARD & PBGF SHORTCUTS", (255, 118, 206), [
                 "WASD / Arrows: Carve & Push   |   Space: Charge/Ollie   |   Z: Revert 180",
                 "Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   G: Battle Item   F: Lefty 1.5x",
                 "B: Mute Music   C: Camera (CHASE)   V: 3D R/G   [ / ]: Depth   Esc/P: Pause",
@@ -573,7 +573,7 @@ def draw_online_screens(target, game):
 
 
 def draw_career_screen(target, game):
-    """Draw the 5-Stop Story Career Tour linking WinCurl 3 & Tool Dude Shed lore."""
+    """Draw the 5-Stop Story Career Tour linking PBGF Tool Shed Bar & WinCurl 3 cameos."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
     cx = W // 2
@@ -581,7 +581,7 @@ def draw_career_screen(target, game):
     cm = game.career_mgr
 
     draw_outlined_text(target, game.font_lg, "2027 SHED CAREER TOUR", c((255, 206, 86)), c((12, 12, 22)), center=(cx, 66), offset=3)
-    sub = f"Tool Dude & Original Shed Crew Story Mode   •   TROPHIES EARNED: {cm.total_trophies()} / {len(TOUR_STOPS)}"
+    sub = f"PBGF Original Shed Crew Story Mode   •   TROPHIES EARNED: {cm.total_trophies()} / {len(TOUR_STOPS)}"
     t_sub = game.font_xs.render(sub, True, c((140, 236, 255)))
     target.blit(t_sub, t_sub.get_rect(center=(cx, 108)))
 
@@ -640,7 +640,7 @@ def draw_park_builder_screen(target, game):
     pieces = pdata.get("pieces", [])
     piece_map = {(p["col"], p["row"]): p for p in pieces}
 
-    hdr = f"CUSTOM PARK BUILDER  •  {pdata.get('name', 'MY SHED LOUNGE')}  ({len(pieces)}/{MAX_PIECES} PIECES)"
+    hdr = f"CUSTOM PARK BUILDER  •  {pdata.get('name', 'MY SHED BAR')}  ({len(pieces)}/{MAX_PIECES} PIECES)"
     draw_outlined_text(target, game.font_md, hdr, c((78, 236, 255)), c((12, 12, 22)), center=(cx, 54), offset=2)
     hint = "Tap a piece on the right, then tap any grid cell to place/rotate. Tap PLAY TEST to skate it in 3D!"
     hs = game.font_xs.render(hint, True, c((212, 228, 244)))

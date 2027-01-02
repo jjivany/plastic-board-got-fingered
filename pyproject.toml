@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plastic-board-got-fingered"
-version = "0.5.0"
-description = "Version 5.0 (Tool Dude Cyber Lounge): A 3D fingerboarding parody with 6 skateparks (including a 7x9 Custom Park Builder + IRC sharing), 5-Stop Story Career Tour, 4-Skater Curling Rock Battle with House Ring, Ghost Runs & Replay Theatre, Revert + Lip Axle Stalls, dynamic level audio, B.O.A.R.D. Duels, JSON Board Designer, universal SDL gamepads, and toggleable Red(L)/Green(R) 3D. Always GPLv3."
+version = "0.6.0"
+description = "Version 6.0 (Plastic Board Got Fingered / PBGF): A 3D fingerboarding parody featuring The Tool Shed Guy & original cast, 6 skateparks + 7x9 Custom Park Builder, 5-Stop Story Career Tour, 4-Skater Curling Rock Battle with House Ring, Ghost Runs & Replay Theatre, Revert + Lip Axle Stalls, 7 unique chiptunes + music mute, B.O.A.R.D. Duels, JSON Board Designer, universal SDL gamepads, and toggleable Red(L)/Green(R) 3D. Always GPLv3."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]

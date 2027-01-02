@@ -1,4 +1,4 @@
-"""Plastic Board Got Fingered original skaters, lounge quips, and brief WinCurl 3 cameos."""
+"""Plastic Board Got Fingered original skaters, Tool Shed Bar quips, and brief WinCurl 3 cameos."""
 
 SHARED_UNIVERSE_CHAPTERS = [
     (
@@ -17,7 +17,7 @@ SHARED_UNIVERSE_CHAPTERS = [
     ),
     (
         "ACT III: SANDY FINGERS COVE (LEVEL 4)",
-        "Out on the 1987 retro boardwalk, Sunny Slick & Tool Dude host 3-Heat Bikini & Oil-Slick\n"
+        "Out on the 1987 retro boardwalk, Sunny Slick & The Tool Shed Guy host 3-Heat Bikini & Oil-Slick\n"
         "Comps across golden sand dunes. Even Poly Mer from neighboring WinCurl 3 stopped by\n"
         "for a quick cameo sun-tan — though she refuses to wax anything except curling granite.",
         (78, 232, 255),
@@ -32,7 +32,7 @@ SHARED_UNIVERSE_CHAPTERS = [
 ]
 
 CHEEKY_ANNOUNCEMENTS = [
-    "Tool Dude (that Tool Shed Guy) says: No shirt, no shoes, 1.5x Southpaw!",
+    "The Tool Shed Guy says: No shirt, no shoes, 1.5x Southpaw!",
     "Lefty Vic pours Red & Green IPAs chilled to subzero hog-line temps!",
     "Griptape Gord demands clean landings on the 24-pack ottoman tray!",
     "Roxanne Velvet bombed the down escalator in platforms without a blemish!",
@@ -40,7 +40,7 @@ CHEEKY_ANNOUNCEMENTS = [
     "DJ Vinyl Tap cranked Club Velvet's disco chiptune bassline to 126 BPM!",
     "Careful on the suntan oil — nobody likes a dry landing!",
     "WinCurl 3 Cameo: Ashburn spotted near the shed muttering about melted hog lines!",
-    "Tool Dude bolted titanium trucks to an ottoman tray and called it hardware!",
+    "The Tool Shed Guy bolted titanium trucks to an ottoman tray and called it hardware!",
     "WinCurl 3 Cameo: Poly Mer's beach selfie got crashed by a stray kickflip!",
     "Lefty Vic says: Two fingers on the grip, zero third-party lawsuits!",
     "Open Late 2027 — Build a 7x9 Custom Shed Park and trade it live on #pbgf_ IRC!",
@@ -134,7 +134,7 @@ RIVAL_ROSTER = [
         ],
     },
     {
-        "name": "Tool Dude",
+        "name": "The Tool Shed Guy",
         "deck_idx": 1,
         "ply_idx": 1,
         "grip_style": "LIPS & KISS",
