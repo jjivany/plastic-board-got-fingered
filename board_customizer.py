@@ -49,7 +49,7 @@ GRIP_COLORS = [
 GRAPHIC_STYLES = [
     "CLASSIC DECK",
     "VELVET KISS",
-    "BEACH BIKINI",
+    "RISSER'S BIKINI",
     "VELVET POLE",
     "DISCO FEVER",
     "LEFTY FLAME",
@@ -67,7 +67,7 @@ TRUCK_FINISHES = [
 WHEEL_COLORS = [
     ("Bone White", (242, 238, 224)),
     ("Bikini Pink", (248, 92, 178)),
-    ("South Beach", (72, 232, 248)),
+    ("Risser's Surf", (72, 232, 248)),
     ("Champagne", (248, 214, 96)),
     ("Velvet Red", (224, 48, 72)),
     ("Acid Lime", (128, 242, 82)),
@@ -105,12 +105,12 @@ PRESET_PROFILES = [
         "tune_idx": 1,
     },
     {
-        "name": "SOUTH BEACH BIKINI",
+        "name": "RISSER'S BEACH BIKINI",
         "deck_idx": 2,
         "ply_idx": 3,
         "grip_style": "RACING STRIPE",
         "grip_idx": 2,
-        "graphic": "BEACH BIKINI",
+        "graphic": "RISSER'S BIKINI",
         "truck_idx": 4,
         "wheel_idx": 2,
         "tune_idx": 2,
@@ -157,13 +157,19 @@ def normalize_board_config(raw):
         except (TypeError, ValueError):
             return fallback
 
+    raw_name = str(raw.get("name", base["name"]))[:22] or base["name"]
+    if raw_name.upper() == "SOUTH BEACH BIKINI":
+        raw_name = "RISSER'S BEACH BIKINI"
+    raw_gfx = raw.get("graphic", base["graphic"])
+    if raw_gfx == "BEACH BIKINI":
+        raw_gfx = "RISSER'S BIKINI"
     cfg = {
-        "name": str(raw.get("name", base["name"]))[:22] or base["name"],
+        "name": raw_name,
         "deck_idx": safe_idx("deck_idx", DECK_COLORS, base["deck_idx"]),
         "ply_idx": safe_idx("ply_idx", PLY_COLORS, base["ply_idx"]),
         "grip_style": raw.get("grip_style", base["grip_style"]),
         "grip_idx": safe_idx("grip_idx", GRIP_COLORS, base["grip_idx"]),
-        "graphic": raw.get("graphic", base["graphic"]),
+        "graphic": raw_gfx,
         "truck_idx": safe_idx("truck_idx", TRUCK_FINISHES, base["truck_idx"]),
         "wheel_idx": safe_idx("wheel_idx", WHEEL_COLORS, base["wheel_idx"]),
         "tune_idx": safe_idx("tune_idx", STAT_TUNES, base["tune_idx"]),
@@ -235,7 +241,7 @@ def save_board_config(base_dir, cfg):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"version": 6, "active": clean}, f, indent=2)
+            json.dump({"version": 7, "active": clean}, f, indent=2)
         os.replace(tmp, path)
     except Exception:
         pass

@@ -260,7 +260,7 @@ class CustomBuilderPark:
         self._piece_rails = []
         self.snake_gates = []
         self.static_labels = []
-        self.battle_crate_spots = [(-175.0, -100.0, 26.0), (175.0, -100.0, 26.0), (-175.0, 140.0, 26.0), (175.0, 140.0, 26.0)]
+        self.battle_crate_spots = [(-175.0, -100.0, 26.0), (175.0, -100.0, 26.0), (-175.0, 140.0, 26.0), (175.0, 140.0, 26.0), (0.0, -240.0, 26.0), (0.0, 230.0, 26.0)]
         self.battle_spawns = [
             (0.0, 290.0, 2.0, -math.pi * 0.5),
             (-200.0, -240.0, 2.0, math.pi * 0.35),

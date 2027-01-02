@@ -630,7 +630,7 @@ class ParkRenderer3D:
         badge_in = (28, 32, 42)
         if graphic == "VELVET KISS":
             badge_bg, badge_in = (255, 224, 96), (228, 36, 108)
-        elif graphic == "BEACH BIKINI":
+        elif graphic in ("RISSER'S BIKINI", "BEACH BIKINI"):
             badge_bg, badge_in = (52, 218, 236), (248, 72, 164)
         elif graphic == "VELVET POLE":
             badge_bg, badge_in = (196, 36, 78), (248, 212, 86)
@@ -660,7 +660,7 @@ class ParkRenderer3D:
     ):
         """Render the complete 3D park, board, gates, shadows, and touch points."""
         sw, sh = surface.get_size()
-        eff_scale = sw / float(BASE_WIDTH)
+        eff_scale = min(sw / float(BASE_WIDTH), sh / float(BASE_HEIGHT))
         cxm = sw * 0.5 + frustum_shift
         cym = sh * 0.5
         fov = cam.fov * eff_scale
@@ -914,6 +914,19 @@ class ParkRenderer3D:
             pb_cnt = extras.get("player_balloons")
             if pb_cnt is not None and pb_cnt > 0:
                 _append_curling_rocks(board.x, board.y, board.z, board.yaw + board.visual_yaw_off, pb_cnt)
+            orbit_ammo = int(extras.get("player_orbit_ammo", 0))
+            for ai in range(min(3, max(0, orbit_ammo))):
+                oa = t_sec * 4.5 + ai * (2.0 * math.pi / 3.0)
+                ox_a = board.x + math.cos(oa) * 44.0
+                oy_a = board.y + math.sin(oa) * 44.0
+                oz_a = board.z + 18.0
+                for pts, col, sh_m in make_cylinder_faces(
+                    ox_a, oy_a, oz_a - 4.0, oz_a + 3.0, 9.5, 8, (124, 134, 152), (242, 246, 255),
+                    label_band=(oz_a - 1.5, oz_a + 1.5, (255, 198, 56)), shade="chrome",
+                ):
+                    scr, avg_z = project_poly(pts)
+                    if scr is not None:
+                        fg_items.append((avg_z - 6.6, scr, shade_fn(pts, col, sh_m), None))
 
             for rv in extras.get("rivals", ()):
                 invuln_blink = getattr(rv, "hit_invuln", 0.0) > 0.0 and int(t_sec * 16.0) % 2 == 0
@@ -931,15 +944,33 @@ class ParkRenderer3D:
             for idx_c, cr in enumerate(extras.get("crates", ())):
                 if not cr.get("active", True):
                     continue
-                cz_bob = cr["z"] + math.sin(t_sec * 3.8 + idx_c * 1.4) * 5.0
-                yaw_c = t_sec * 1.9 + idx_c * 0.7
+                cz_bob = cr["z"] + math.sin(t_sec * 4.2 + idx_c * 1.4) * 7.0
+                yaw_c = t_sec * 2.2 + idx_c * 0.7
+                gz_c = cr["z"] - 24.0
+                # Pulsing neon halo ring on floor + vertical beacon line so crates stand out!
+                ring_r = 32.0 + 4.0 * math.sin(t_sec * 5.0 + idx_c)
+                ring_c = (255, 224, 72) if (idx_c % 2 == 0) else (72, 242, 255)
+                prev_cr = None
+                first_cr = None
+                for si in range(10):
+                    sa = 2.0 * math.pi * si / 10.0
+                    pt = (cr["x"] + math.cos(sa) * ring_r, cr["y"] + math.sin(sa) * ring_r, gz_c + 1.5)
+                    if prev_cr is not None:
+                        extra_lines.append((prev_cr, pt, ring_c, 3))
+                    else:
+                        first_cr = pt
+                    prev_cr = pt
+                if prev_cr and first_cr:
+                    extra_lines.append((prev_cr, first_cr, ring_c, 3))
+                extra_lines.append(((cr["x"], cr["y"], gz_c + 2.0), (cr["x"], cr["y"], cz_bob + 52.0), ring_c, 2))
                 for pts, col, _ in make_box_faces(
-                    cr["x"], cr["y"], cz_bob, 28.0, 28.0, 28.0, color=(72, 236, 255), yaw=yaw_c,
-                    top_color=(255, 92, 186), skip_bottom=False,
+                    cr["x"], cr["y"], cz_bob, 36.0, 36.0, 36.0, color=(48, 228, 255), yaw=yaw_c,
+                    top_color=(255, 212, 68), skip_bottom=False,
                 ):
                     scr, avg_z = project_poly(pts)
                     if scr is not None:
-                        fg_items.append((avg_z - 4.0, scr, shade_fn(pts, col, "gloss"), None))
+                        fg_items.append((avg_z - 4.0, scr, shade_fn(pts, col, "gloss"), (255, 240, 148, 220)))
+                extra_tags.append((cr["x"], cr["y"], cz_bob + 46.0, "? ITEM", (255, 236, 92)))
 
             for hz in extras.get("hazards", ()):
                 hpts = []
@@ -1047,6 +1078,9 @@ class ParkRenderer3D:
                     surface.blit(sh_surf, clip_r, clip_r)
             else:
                 fill_poly(surface, dcol, scr)
+                if edge_col is not None:
+                    ecol = tint_col(edge_col[:3]) if tint_col else edge_col[:3]
+                    draw_poly(surface, ecol, scr, 2)
 
         # 6. Raised vector lines (flame stick red-marker scribbles) & Battle tethers / shockwaves
         for p1, p2, col, width in scache["raised_lines"]:
@@ -1188,7 +1222,7 @@ class ParkRenderer3D:
     ):
         """Render stereoscopic Red (Left) / Green (Right) Anaglyph 3D composite."""
         sw, sh = surface.get_size()
-        eff_scale = sw / float(BASE_WIDTH)
+        eff_scale = min(sw / float(BASE_WIDTH), sh / float(BASE_HEIGHT))
         cam.cx_mid = sw * 0.5
         cam.cy_mid = sh * 0.5
 

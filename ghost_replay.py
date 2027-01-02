@@ -116,7 +116,7 @@ class GhostRecorder:
         if len(self.frames) < 2:
             return None
         return {
-            "v": 6,
+            "v": 7,
             "level_id": self.level_id,
             "score": int(score),
             "duration": round(float(self.frames[-1][0]), 2),

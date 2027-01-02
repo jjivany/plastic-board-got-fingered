@@ -116,6 +116,21 @@ class ShedBarPark:
         self.snake_gates = []
         self.prop_spin_boost = 0.0
         self.plane_wobble = 0.0
+        self.battle_crate_spots = [
+            (0.0, -340.0, 28.0),
+            (-160.0, -150.0, 28.0),
+            (150.0, -150.0, 28.0),
+            (-80.0, 340.0, 28.0),
+            (85.0, 215.0, 74.0),
+            (-210.0, 120.0, 28.0),
+            (145.0, -350.0, 28.0),
+        ]
+        self.battle_spawns = [
+            (-150.0, 340.0, 2.0, -1.3),
+            (160.0, -240.0, 2.0, 2.2),
+            (-195.0, -140.0, 2.0, 0.2),
+            (170.0, 340.0, 2.0, -2.1),
+        ]
 
         # Interactive surprise states for Shed Bar
         self.t_shed = 0.0

@@ -7,15 +7,19 @@ from board_customizer import normalize_board_config
 from universe_lore import RIVAL_ROSTER
 
 ITEM_LABELS = {
-    "LOVE_BOMB": "HOG-LINE STONE",
-    "SUNTAN_SLICK": "MELTED ICE SLICK",
-    "BIKINI_SHIELD": "SWEEP SHIELD",
+    "LOVE_BOMB": "BOUNCER ROCK",
+    "TRIPLE_STONES": "TRIPLE HOG STONES",
+    "SEEKER_STONE": "SEEKING SKIPPER",
+    "SUNTAN_SLICK": "TRIPLE MELT SLICK",
+    "BIKINI_SHIELD": "SWEEP STAR SHIELD",
     "DISCO_BLAST": "HAMMER SHOCKWAVE",
     "BLUE_PILL": "PEBBLE NITRO",
 }
 
 ITEM_COLORS = {
     "LOVE_BOMB": (232, 46, 86),
+    "TRIPLE_STONES": (255, 198, 62),
+    "SEEKER_STONE": (72, 242, 255),
     "SUNTAN_SLICK": (112, 224, 255),
     "BIKINI_SHIELD": (255, 118, 212),
     "DISCO_BLAST": (78, 232, 255),
@@ -98,8 +102,11 @@ class BattleArenaManager:
         self.park = park
         self.is_online = is_online
         self.time_left = 120.0
+        self.overtime = False
         self.player_balloons = 3
         self.player_item = None
+        self.player_item_ammo = 0
+        self.item_roulette_t = 0.0
         self.player_shield = 0.0
         self.player_turbo = 0.0
         self.player_invuln = 0.0
@@ -108,8 +115,17 @@ class BattleArenaManager:
         self.winner_text = ""
 
         self.crates = []
-        for idx, spot in enumerate(getattr(park, "battle_crate_spots", [(-160, 0, 26), (160, 0, 26), (0, -200, 26), (0, 200, 26)])):
-            self.crates.append({"id": idx, "x": spot[0], "y": spot[1], "z": spot[2], "active": True, "respawn": 0.0})
+        raw_spots = getattr(
+            park,
+            "battle_crate_spots",
+            [(-160, 0, 26), (160, 0, 26), (0, -200, 26), (0, 200, 26), (-180, -190, 26), (180, 190, 26)],
+        )
+        for idx, spot in enumerate(raw_spots):
+            gz = park.surface_info(spot[0], spot[1], 320.0)[0]
+            cz = max(float(gz) + 26.0, float(spot[2]) if len(spot) > 2 else float(gz) + 26.0)
+            if abs(cz - (gz + 26.0)) > 48.0:
+                cz = float(gz) + 26.0
+            self.crates.append({"id": idx, "x": float(spot[0]), "y": float(spot[1]), "z": cz, "active": True, "respawn": 0.0})
 
         self.projectiles = []  # {x, y, z, vx, vy, owner, life, color}
         self.hazards = []      # {x, y, z, owner, life, r}
@@ -151,17 +167,22 @@ class BattleArenaManager:
 
     def roll_item(self, trailing_behind=False):
         if trailing_behind:
-            return random.choice(["LOVE_BOMB", "DISCO_BLAST", "BLUE_PILL", "BIKINI_SHIELD"])
-        return random.choice(["LOVE_BOMB", "SUNTAN_SLICK", "BIKINI_SHIELD", "DISCO_BLAST", "BLUE_PILL"])
+            return random.choice(["TRIPLE_STONES", "SEEKER_STONE", "BIKINI_SHIELD", "DISCO_BLAST", "BLUE_PILL"])
+        return random.choice(["LOVE_BOMB", "TRIPLE_STONES", "SEEKER_STONE", "SUNTAN_SLICK", "BIKINI_SHIELD", "DISCO_BLAST", "BLUE_PILL"])
 
     def use_player_item(self, board, audio, net=None):
         item = self.player_item
         if not item or self.player_balloons <= 0:
             return False
-        self.player_item = None
-        if item == "LOVE_BOMB":
+        self.item_roulette_t = 0.0
+        if item == "TRIPLE_STONES" and self.player_item_ammo > 1:
+            self.player_item_ammo -= 1
+        else:
+            self.player_item = None
+            self.player_item_ammo = 0
+
+        if item in ("LOVE_BOMB", "TRIPLE_STONES", "SEEKER_STONE"):
             ang = board.yaw
-            # Gentle homing nudge toward nearest living rival within cone
             best_r = None
             best_d = 9e9
             for rv in self.rivals:
@@ -170,9 +191,12 @@ class BattleArenaManager:
                     if d < best_d:
                         best_d = d
                         best_r = rv
-            if best_r is not None and best_d < 780.0:
+            is_homing = item == "SEEKER_STONE"
+            bounces = 4 if item == "LOVE_BOMB" else (1 if item == "TRIPLE_STONES" else 2)
+            if best_r is not None and (is_homing or best_d < 780.0):
                 ang = math.atan2(best_r.y - board.y, best_r.x - board.x)
-            spd = 620.0
+            spd = 660.0 if is_homing else 620.0
+            col = ITEM_COLORS[item]
             proj = {
                 "x": board.x + math.cos(ang) * 42.0,
                 "y": board.y + math.sin(ang) * 42.0,
@@ -180,40 +204,46 @@ class BattleArenaManager:
                 "vx": math.cos(ang) * spd,
                 "vy": math.sin(ang) * spd,
                 "owner": "player",
-                "life": 2.4,
-                "color": (255, 68, 152),
+                "life": 3.4 if bounces > 1 else 2.6,
+                "color": col,
+                "homing": is_homing,
+                "bounces": bounces,
             }
             self.projectiles.append(proj)
             audio.play_cork()
-            board._add_trick("HOG-LINE STONE FIRED!", 150, (232, 78, 118))
+            verb = "SEEKING SKIPPER!" if is_homing else ("TRIPLE HOG STONE!" if item == "TRIPLE_STONES" else "BOUNCER ROCK FIRED!")
+            board._add_trick(verb, 150, col)
             if net and net.matched:
                 net.send_action({"cmd": "b_proj", "x": round(proj["x"], 1), "y": round(proj["y"], 1), "z": round(proj["z"], 1), "vx": round(proj["vx"], 1), "vy": round(proj["vy"], 1)})
         elif item == "SUNTAN_SLICK":
-            hx = board.x - math.cos(board.yaw) * 46.0
-            hy = board.y - math.sin(board.yaw) * 46.0
-            hz = self.park.surface_info(hx, hy, board.z)[0] + 2.0
-            self.hazards.append({"x": hx, "y": hy, "z": hz, "owner": "player", "life": 13.0, "r": 34.0})
+            for lat_ang in (0.0, -0.45, 0.45):
+                sa = board.yaw + lat_ang
+                hx = board.x - math.cos(sa) * 52.0
+                hy = board.y - math.sin(sa) * 52.0
+                hz = self.park.surface_info(hx, hy, board.z)[0] + 2.0
+                self.hazards.append({"x": hx, "y": hy, "z": hz, "owner": "player", "life": 15.0, "r": 36.0})
+                if net and net.matched:
+                    net.send_action({"cmd": "b_haz", "x": round(hx, 1), "y": round(hy, 1), "z": round(hz, 1)})
             audio.play_pop()
-            board._add_trick("DROPPED MELT SLICK!", 140, (112, 224, 255))
-            if net and net.matched:
-                net.send_action({"cmd": "b_haz", "x": round(hx, 1), "y": round(hy, 1), "z": round(hz, 1)})
+            board._add_trick("TRIPLE MELT SLICK!", 160, (112, 224, 255))
         elif item == "BIKINI_SHIELD":
             self.player_shield = 7.5
+            self.player_turbo = max(self.player_turbo, 2.2)
             audio.play_trick()
-            board._add_trick("SWEEP SHIELD ON!", 150, (255, 128, 212))
+            board._add_trick("SWEEP STAR SHIELD!", 175, (255, 128, 212))
         elif item == "DISCO_BLAST":
-            self.shockwaves.append({"x": board.x, "y": board.y, "z": board.z + 12.0, "r": 24.0, "max_r": 245.0, "life": 0.55, "color": (78, 232, 255), "owner": "player"})
+            self.shockwaves.append({"x": board.x, "y": board.y, "z": board.z + 12.0, "r": 24.0, "max_r": 275.0, "life": 0.55, "color": (78, 232, 255), "owner": "player"})
             audio.play_trick()
             board._add_trick("HAMMER SHOCKWAVE!", 180, (78, 232, 255))
             if net and net.matched:
                 net.send_action({"cmd": "b_wave", "x": round(board.x, 1), "y": round(board.y, 1), "z": round(board.z, 1)})
             for rv in self.rivals:
-                if rv.balloons > 0 and math.hypot(rv.x - board.x, rv.y - board.y) <= 245.0:
+                if rv.balloons > 0 and math.hypot(rv.x - board.x, rv.y - board.y) <= 275.0:
                     self._damage_rival(rv, board, audio, net, "HAMMER BLASTED!")
         elif item == "BLUE_PILL":
-            self.player_turbo = 4.0
-            board.vx = math.cos(board.yaw) * 680.0
-            board.vy = math.sin(board.yaw) * 680.0
+            self.player_turbo = 4.2
+            board.vx = math.cos(board.yaw) * 700.0
+            board.vy = math.sin(board.yaw) * 700.0
             audio.play_cork()
             board._add_trick("PEBBLE NITRO BOOST!", 200, (78, 178, 255))
         return True
@@ -316,6 +346,7 @@ class BattleArenaManager:
         if self.finished:
             return
         self.time_left = max(0.0, self.time_left - dt)
+        self.item_roulette_t = max(0.0, self.item_roulette_t - dt)
         self.player_shield = max(0.0, self.player_shield - dt)
         self.player_turbo = max(0.0, self.player_turbo - dt)
         self.player_invuln = max(0.0, self.player_invuln - dt)
@@ -351,15 +382,18 @@ class BattleArenaManager:
                 if cr["respawn"] <= 0.0:
                     cr["active"] = True
                 continue
-            if self.player_balloons > 0 and self.player_item is None and math.hypot(board.x - cr["x"], board.y - cr["y"]) <= 44.0 and abs(board.z - cr["z"]) <= 54.0:
+            if self.player_balloons > 0 and self.player_item is None and math.hypot(board.x - cr["x"], board.y - cr["y"]) <= 56.0 and abs(board.z - cr["z"]) <= 72.0:
                 min_rv = min([rv.balloons for rv in self.rivals if rv.balloons > 0] or [3])
-                self.player_item = self.roll_item(trailing_behind=(self.player_balloons < min_rv))
+                picked = self.roll_item(trailing_behind=(self.player_balloons < min_rv))
+                self.player_item = picked
+                self.player_item_ammo = 3 if picked == "TRIPLE_STONES" else 1
+                self.item_roulette_t = 0.72
                 cr["active"] = False
-                cr["respawn"] = 7.0
+                cr["respawn"] = 4.5
                 audio.play_gate()
-                board.banner_text = f"GOT {ITEM_LABELS[self.player_item]}! (PRESS G)"
+                board.banner_text = f"GOT {ITEM_LABELS[picked]}! (PRESS G)"
                 board.banner_timer = 1.6
-                board.banner_color = ITEM_COLORS[self.player_item]
+                board.banner_color = ITEM_COLORS[picked]
 
         # Step rivals (AI steering or network smoothing)
         for rv in self.rivals:
@@ -427,27 +461,71 @@ class BattleArenaManager:
                         ang = math.atan2(board.y - rv.y, board.x - rv.x)
                         self.projectiles.append({"x": rv.x + math.cos(ang) * 38.0, "y": rv.y + math.sin(ang) * 38.0, "z": rv.z + 16.0, "vx": math.cos(ang) * 430.0, "vy": math.sin(ang) * 430.0, "owner": rv.id, "life": 2.2, "color": (232, 46, 86)})
 
-            # Board-to-board ramming (Shield or Nitro knocks out rival curling rock!)
-            if self.player_balloons > 0 and math.hypot(board.x - rv.x, board.y - rv.y) <= 46.0 and abs(board.z - rv.z) <= 40.0:
+            # Board-to-board ramming (Shield or Nitro knocks out and steals a rival curling rock!)
+            if self.player_balloons > 0 and math.hypot(board.x - rv.x, board.y - rv.y) <= 48.0 and abs(board.z - rv.z) <= 42.0:
                 if self.player_turbo > 0.0 or self.player_shield > 0.0:
-                    self._damage_rival(rv, board, audio, net, "TAKEOUT RAM HIT!")
+                    prev_b = rv.balloons
+                    self._damage_rival(rv, board, audio, net, "TAKEOUT RAM STEAL!")
+                    if rv.balloons < prev_b and self.player_balloons < 3:
+                        self.player_balloons += 1
+                        board.banner_text = "STOLE A CURLING ROCK! (+1 ROCK)"
+                        board.banner_timer = 1.4
                 elif rv.turbo_timer > 0.0 or rv.shield_timer > 0.0:
                     self.damage_player(board, audio, f"TAKEOUT BY {rv.name.upper()}!", net)
 
-        # Projectiles
+        # Projectiles (with optional homing & wall bounces like kart shells)
         alive_proj = []
+        bx_lim = float(getattr(self.park, "TRAY_HALF_W", 320.0)) - 12.0
+        by_lim = float(getattr(self.park, "TRAY_HALF_H", 440.0)) - 12.0
         for pr in self.projectiles:
             pr["life"] -= dt
             if pr["life"] <= 0.0:
                 continue
+            if pr.get("homing") and pr["owner"] == "player":
+                best_t = None
+                best_td = 9e9
+                for rv in self.rivals:
+                    if rv.balloons > 0:
+                        d_r = math.hypot(rv.x - pr["x"], rv.y - pr["y"])
+                        if d_r < best_td:
+                            best_td = d_r
+                            best_t = rv
+                if best_t is not None:
+                    spd_p = max(120.0, math.hypot(pr["vx"], pr["vy"]))
+                    cur_a = math.atan2(pr["vy"], pr["vx"])
+                    des_a = math.atan2(best_t.y - pr["y"], best_t.x - pr["x"])
+                    da = des_a - cur_a
+                    while da > math.pi:
+                        da -= 2.0 * math.pi
+                    while da < -math.pi:
+                        da += 2.0 * math.pi
+                    new_a = cur_a + max(-3.8 * dt, min(3.8 * dt, da))
+                    pr["vx"] = math.cos(new_a) * spd_p
+                    pr["vy"] = math.sin(new_a) * spd_p
+
             pr["x"] += pr["vx"] * dt
             pr["y"] += pr["vy"] * dt
+            bounces_left = int(pr.get("bounces", 0))
+            if bounces_left > 0:
+                bounced = False
+                if pr["x"] < -bx_lim or pr["x"] > bx_lim:
+                    pr["x"] = max(-bx_lim, min(bx_lim, pr["x"]))
+                    pr["vx"] = -pr["vx"]
+                    bounced = True
+                if pr["y"] < -by_lim or pr["y"] > by_lim:
+                    pr["y"] = max(-by_lim, min(by_lim, pr["y"]))
+                    pr["vy"] = -pr["vy"]
+                    bounced = True
+                if bounced:
+                    pr["bounces"] = bounces_left - 1
+                    audio.play_rock_hit()
+
             gz, _, _, _, _ = self.park.surface_info(pr["x"], pr["y"], pr["z"])
             pr["z"] = max(gz + 16.0, pr["z"])
             hit = False
             if pr["owner"] == "player":
                 for rv in self.rivals:
-                    if rv.balloons > 0 and math.hypot(rv.x - pr["x"], rv.y - pr["y"]) <= 44.0:
+                    if rv.balloons > 0 and math.hypot(rv.x - pr["x"], rv.y - pr["y"]) <= 46.0:
                         self._damage_rival(rv, board, audio, net, "HOG-LINE TAKEOUT!")
                         hit = True
                         break
@@ -498,14 +576,22 @@ class BattleArenaManager:
             self.finished = True
             self.winner_text = "HAMMER CHAMPION! ALL RIVAL ROCKS CLEARED!"
         elif self.time_left <= 0.0:
-            self.finished = True
             max_rv = max((rv.balloons for rv in self.rivals), default=0)
-            if self.player_balloons > max_rv:
-                self.winner_text = "TIME UP — YOU WIN BY ROCKS!"
-            elif self.player_balloons < max_rv:
-                self.winner_text = "TIME UP — RIVAL LEADS IN ROCKS!"
+            if self.player_balloons == max_rv and not self.overtime and not self.is_online:
+                self.overtime = True
+                self.time_left = 15.0
+                board.banner_text = "FINAL HAMMER OVERTIME! NEXT HIT WINS!"
+                board.banner_timer = 2.4
+                board.banner_color = (255, 224, 96)
+                audio.play_trophy()
             else:
-                self.winner_text = "TIME UP — TIE ROCK COUNT!"
+                self.finished = True
+                if self.player_balloons > max_rv:
+                    self.winner_text = "TIME UP — YOU WIN BY ROCKS!"
+                elif self.player_balloons < max_rv:
+                    self.winner_text = "TIME UP — RIVAL LEADS IN ROCKS!"
+                else:
+                    self.winner_text = "TIME UP — TIE ROCK COUNT!"
 
 
 class BoardMatchManager:

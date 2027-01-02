@@ -320,6 +320,25 @@ class Fingerboard:
             audio.play_revert()
         return True
 
+    def trigger_darkslide(self, audio=None):
+        """Flip upside-down onto grip tape while grinding or mid-air to lock a Darkslide."""
+        if self.bail_timer > 0.0:
+            return False
+        if not self.grinding and not self.airborne:
+            return False
+        self.roll = math.pi if abs(abs(_norm_angle(self.roll)) - math.pi) > 0.5 else 0.0
+        self.v_roll = 0.0
+        if self.grinding and self.active_rail is not None:
+            is_dark = abs(abs(_norm_angle(self.roll)) - math.pi) < 0.6
+            if is_dark:
+                self._add_trick(f"{self.active_rail.name} Darkslide!", 360, (255, 118, 224))
+                self._spawn_burst(self.x, self.y, self.z, (255, 128, 232), 10, 95.0)
+                if audio:
+                    audio.play_grind() if hasattr(audio, "play_grind") else audio.play_trick()
+            return True
+        self._add_trick("Darkslide Prep!", 90, (224, 158, 255))
+        return True
+
     def apply_steering_input(self, dt, push_axis, steer_axis, world_drag_vec=None, hold_manual=False):
         """Apply intuitive ground carving, pushing, and air control."""
         if self.bail_timer > 0.0:
@@ -444,7 +463,8 @@ class Fingerboard:
                 self.vx = (dx / rlen) * speed * self.rail_dir
                 self.vy = (dy / rlen) * speed * self.rail_dir
                 self.vz = 0.0
-                self.combo_score += int(140.0 * dt)
+                is_dark = abs(abs(_norm_angle(self.roll)) - math.pi) < 0.6
+                self.combo_score += int((210.0 if is_dark else 140.0) * dt)
                 self.combo_grace = 0.9
 
                 # Sparks & material particles
@@ -628,14 +648,19 @@ class Fingerboard:
                 dot = self.vx * rx + self.vy * ry
                 self.rail_dir = 1.0 if dot >= 0.0 else -1.0
 
+                is_dark_catch = abs(abs(_norm_angle(self.roll)) - math.pi) < 0.78
                 rail_yaw = math.atan2(ry * self.rail_dir, rx * self.rail_dir)
                 ang_diff = abs(_norm_angle((self.yaw + self.visual_yaw_off) - rail_yaw))
-                if ang_diff < 0.55 or ang_diff > math.pi - 0.55:
+                if is_dark_catch:
+                    gtype = "Darkslide"
+                    self.roll = math.pi
+                elif ang_diff < 0.55 or ang_diff > math.pi - 0.55:
                     gtype = "50-50 Grind"
+                    self.roll = 0.0
                 else:
                     gtype = "Boardslide"
+                    self.roll = 0.0
                 self.pitch = 0.0
-                self.roll = 0.0
                 self.v_roll = 0.0
                 self.v_yaw_off = 0.0
 
@@ -812,9 +837,9 @@ class Fingerboard:
                 self.vx *= decay
                 self.vy *= decay
 
-                # Gentle slope pitch visual matching
+                # Match board pitch cleanly to terrain slope (nose drops downhill, rises uphill)
                 fwd_x, fwd_y = math.cos(self.yaw), math.sin(self.yaw)
-                slope_pitch = clamp((nx * fwd_x + ny * fwd_y) * 1.15, -0.55, 0.55)
+                slope_pitch = clamp(-(nx * fwd_x + ny * fwd_y) * 1.15, -0.55, 0.55)
                 if self.manual_kind is None:
                     self.pitch += (slope_pitch - self.pitch) * 12.0 * dt
                 self.roll += (0.0 - self.roll) * 14.0 * dt

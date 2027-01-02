@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,ogg,wav,json
 source.exclude_patterns = build_assets.py, *_test.py, test_*.py, *.apk
 source.exclude_dirs = .git, .buildozer, __pycache__, bin, build, dist, .venv
-version = 0.6.0
+version = 0.7.0
 icon.filename = icon.png
 
 requirements = python3==3.10.14,hostpython3==3.10.14,pygame,plyer,pyjnius
@@ -28,4 +28,4 @@ ios.ios_deploy_branch = 1.12.2
 
 [buildozer]
 log_level = 2
-android.numeric_version = 12
+android.numeric_version = 13

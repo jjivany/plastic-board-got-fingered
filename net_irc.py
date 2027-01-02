@@ -13,6 +13,7 @@ import zlib
 IRC_HOST = "irc.rizon.net"
 IRC_PORT = 6667
 CHAN_PREFIX = "#pbgf_"
+LOBBY_CHAN = "#pbgf_lobby"
 
 
 class PBGFIRCManager:
@@ -73,6 +74,7 @@ class PBGFIRCManager:
         self.local_board_cfg = dict(board_cfg or {})
         self.opponent_board_cfg = {}
         self._last_pose_tx = 0.0
+        self._browse_lists_done = 0
         self.connecting = True
         self.running = True
 
@@ -130,7 +132,7 @@ class PBGFIRCManager:
 
             sock.settimeout(0.05)
             safe_send(f"NICK {self.username}")
-            safe_send(f"USER {self.username} 8 * :PlasticBoard v0.5")
+            safe_send(f"USER {self.username} 8 * :PlasticBoard v0.7")
 
             buffer = ""
             registered = False
@@ -147,14 +149,18 @@ class PBGFIRCManager:
                 )
 
             while is_active():
-                if self.mode != "BROWSE" and not self.is_host and self.joined_channel and not self.matched:
+                if self.mode not in ("BROWSE", "LOBBY") and not self.is_host and self.joined_channel and not self.matched:
                     if time.time() - last_hello_time >= 2.5:
                         safe_send(f"PRIVMSG {self.channel} :{hello_payload()}")
                         last_hello_time = time.time()
 
                 while not self.tx_queue.empty():
                     msg = self.tx_queue.get_nowait()
-                    if self.matched and self.opponent:
+                    if isinstance(msg, dict) and msg.get("cmd") == "_raw_lobby":
+                        text_out = str(msg.get("text", "")).strip()[:180]
+                        if text_out:
+                            safe_send(f"PRIVMSG {LOBBY_CHAN} :{text_out}")
+                    elif self.matched and self.opponent:
                         safe_send(f"PRIVMSG {self.opponent} :{self.encode_msg(msg)}")
 
                 try:
@@ -206,22 +212,42 @@ class PBGFIRCManager:
                             registered = True
                             if self.mode == "BROWSE":
                                 safe_send(f"LIST {CHAN_PREFIX}*")
+                                safe_send("LIST #wincurl*")
+                            elif self.mode == "LOBBY":
+                                safe_send(f"JOIN {LOBBY_CHAN}")
                             else:
                                 safe_send(f"JOIN {self.channel}")
                     elif len(parts) > 2 and parts[1] == "JOIN":
                         sender = parts[0].split("!")[0].lstrip(":")
                         chan = parts[2].lstrip(":")
-                        if chan.lower() == self.channel.lower():
+                        if self.mode == "LOBBY" and chan.lower() == LOBBY_CHAN:
+                            if sender.lower() == self.username.lower():
+                                self.joined_channel = True
+                                self.connecting = False
+                                self.rx_queue.put({"cmd": "lobby_chat", "sender": "SYSTEM", "text": f"Connected to public {LOBBY_CHAN} on {IRC_HOST}!"})
+                            else:
+                                self.rx_queue.put({"cmd": "lobby_chat", "sender": "JOIN", "text": f"{sender} entered {LOBBY_CHAN}"})
+                        elif chan.lower() == self.channel.lower():
                             self.channel = chan
                             if sender.lower() == self.username.lower():
                                 self.joined_channel = True
                                 self.connecting = False
-                                if not self.is_host and not self.matched:
+                                if self.is_host and self.channel.lower() != LOBBY_CHAN:
+                                    safe_send(f"TOPIC {self.channel} :PBGF v0.7 {self.match_type} Lvl {self.level_idx + 1}")
+                                    safe_send(f"JOIN {LOBBY_CHAN}")
+                                    safe_send(f"PRIVMSG {LOBBY_CHAN} :[HOST] {self.username} opened {self.channel} ({self.match_type} Lvl {self.level_idx + 1})")
+                                    safe_send(f"PART {LOBBY_CHAN}")
+                                elif not self.is_host and not self.matched:
                                     safe_send(f"PRIVMSG {self.channel} :{hello_payload()}")
                                     last_hello_time = time.time()
                             elif not self.is_host and self.joined_channel and not self.matched:
                                 safe_send(f"PRIVMSG {self.channel} :{hello_payload()}")
                                 last_hello_time = time.time()
+                    elif len(parts) > 4 and parts[1] == "353":
+                        chan_n = parts[4]
+                        names_s = line.split(" :", 1)[1] if " :" in line else ""
+                        if chan_n.lower() == LOBBY_CHAN and names_s:
+                            self.rx_queue.put({"cmd": "lobby_names", "names": [n.lstrip("@+%&~") for n in names_s.split() if n]})
                     elif len(parts) > 1 and parts[1] in ("471", "473", "474", "475", "403"):
                         err_msg = line.split(" :", 1)[1] if " :" in line else f"IRC error {parts[1]}"
                         self.connection_error = err_msg
@@ -234,9 +260,16 @@ class PBGFIRCManager:
                         except Exception:
                             users = 0
                         topic = line.split(" :", 1)[1] if " :" in line else ""
-                        if chan_name.lower().startswith(CHAN_PREFIX):
-                            self.rx_queue.put({"cmd": "server_list_item", "room": chan_name[len(CHAN_PREFIX):], "users": users, "topic": topic})
+                        low_c = chan_name.lower()
+                        if low_c.startswith(CHAN_PREFIX):
+                            self.rx_queue.put({"cmd": "server_list_item", "game": "PBGF", "room": chan_name[len(CHAN_PREFIX):], "users": users, "topic": topic})
+                        elif low_c.startswith("#wincurl"):
+                            self.rx_queue.put({"cmd": "server_list_item", "game": "WinCurl 3", "room": chan_name, "users": users, "topic": topic})
                     elif len(parts) > 1 and parts[1] == "323":
+                        if getattr(self, "_browse_lists_done", 0) < 1:
+                            self._browse_lists_done = 1
+                            continue
+                        self._browse_lists_done = 0
                         browse_done = True
                         self.rx_queue.put({"cmd": "server_list_done"})
                         try:
@@ -255,7 +288,10 @@ class PBGFIRCManager:
                         target = parts[2]
                         msg_content = line.split(" :", 1)[1] if " :" in line else parts[3]
                         if msg_content.startswith("\x01VERSION\x01"):
-                            safe_send(f"NOTICE {sender} :\x01VERSION PlasticBoardGotFingered v0.6.0\x01")
+                            safe_send(f"NOTICE {sender} :\x01VERSION PlasticBoardGotFingered v0.7.0\x01")
+                            continue
+                        if target.lower() == LOBBY_CHAN:
+                            self.rx_queue.put({"cmd": "lobby_chat", "sender": sender, "text": msg_content[:180]})
                             continue
                         try:
                             msg_data = self.decode_msg(msg_content)
@@ -318,8 +354,12 @@ class PBGFIRCManager:
                         self.sock = None
 
     def send_action(self, data_dict):
-        if self.matched:
+        if self.matched or (isinstance(data_dict, dict) and data_dict.get("cmd") == "_raw_lobby"):
             self.tx_queue.put(data_dict)
+
+    def send_lobby_chat(self, text):
+        if self.running and self.joined_channel:
+            self.tx_queue.put({"cmd": "_raw_lobby", "text": str(text)[:180]})
 
     def send_pose(self, x, y, z, yaw, pitch, roll, balloons=3, shield_t=0.0, turbo_t=0.0, score=0, trick="", min_interval=0.11):
         """Rate-limited board transform sync safe against IRC Excess Flood."""

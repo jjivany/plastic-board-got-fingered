@@ -297,6 +297,21 @@ class SnakingHangersPark:
         self.snake_gates = []
         self.prop_spin_boost = 0.0
         self.plane_wobble = 0.0
+        self.battle_crate_spots = [
+            (160.0, -320.0, 28.0),
+            (-150.0, 20.0, 28.0),
+            (165.0, 20.0, 28.0),
+            (-185.0, 250.0, 28.0),
+            (80.0, 228.0, 74.0),
+            (0.0, -360.0, 28.0),
+            (20.0, 390.0, 28.0),
+        ]
+        self.battle_spawns = [
+            (-120.0, 290.0, 2.0, -1.4),
+            (180.0, -290.0, 2.0, 2.1),
+            (-160.0, -40.0, 2.0, 0.3),
+            (170.0, 310.0, 2.0, -2.0),
+        ]
 
         self._build_rails()
         self._build_snake_gates()

@@ -170,7 +170,7 @@ def build_icon():
     f_tag = pygame.font.SysFont("dejavusans", 19, bold=True)
     _draw_neon_text(surf, f_top, "PLASTIC BOARD", (255, 250, 226), (255, 198, 48), (255, 92, 12), (256, 86))
     _draw_neon_text(surf, f_bot, "GOT FINGERED", (236, 254, 255), (36, 232, 255), (255, 32, 148), (256, 408))
-    _draw_neon_text(surf, f_tag, "v6.0 • OPEN LATE 2027 • PBGF", (255, 232, 246), (255, 58, 174), (218, 12, 122), (256, 456))
+    _draw_neon_text(surf, f_tag, "v7.0 • OPEN LATE 2027 • PBGF", (255, 232, 246), (255, 58, 174), (218, 12, 122), (256, 456))
 
     # Clean rounded-corner alpha mask so zero brick lines poke outside corners
     mask = pygame.Surface((W, W), pygame.SRCALPHA)

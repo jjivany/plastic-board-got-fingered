@@ -139,6 +139,7 @@ class BeachSandboxPark:
 
         self.static_labels = [
             {"pos": (0.0, -445.0, 3.0), "dir": (1.0, 0.0, 0.0), "text": "SANDY FINGERS COVE - TOPS OPTIONAL", "color": (218, 42, 132), "size": 21},
+            {"pos": (-250.0, 36.0, 3.0), "dir": (1.0, 0.0, 0.0), "text": "RISSER'S BIKINI", "color": (255, 78, 178), "size": 19},
             {"pos": (self.TOWER_POS[0], self.TOWER_POS[1], self.TOWER_H + 8.0), "dir": (1.0, 0.0, 0.0), "text": "SHADE WATCH", "color": (255, 232, 96), "size": 20},
             {"pos": (self.TIKI_POS[0], self.TIKI_POS[1], 80.0), "dir": (0.0, 1.0, 0.0), "text": "TIKI QUICKIE", "color": (82, 245, 224), "size": 20},
             {"pos": (self.OIL_POS[0], self.OIL_POS[1], 4.0), "dir": (1.0, 0.0, 0.0), "text": "COCONUT SLICK", "color": (245, 198, 56), "size": 19},

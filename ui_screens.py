@@ -1,4 +1,4 @@
-"""Version 6.0 modal screens & Tool Shed Bar UI helpers for PBGF."""
+"""Version 7.0 responsive modal screens, public IRC chat, & Tool Shed Bar UI helpers for PBGF."""
 
 import math
 import random
@@ -194,12 +194,18 @@ def draw_neon_2027_header(target, game, rect):
     target.blit(q_surf, q_surf.get_rect(center=(cx, rect.top + 196)))
 
 
+def _ui_bounds(W, max_w=960):
+    ui_w = min(W, max_w)
+    ux0 = (W - ui_w) // 2
+    return ui_w, ux0, W // 2
+
+
 def draw_designer_screen(target, game):
     """Draw WinCurl-3 style JSON Board Designer + live spinning 3D preview."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
-    cx = W // 2
-    panel = pygame.Rect(40, 42, W - 80, H - 84)
+    uw, ux0, cx = _ui_bounds(W)
+    panel = pygame.Rect(ux0 + 40, 42, uw - 80, H - 84)
     draw_glass_rect(target, panel, c((18, 14, 34, 240)), border_radius=26, dark_mode=True)
     pygame.draw.rect(target, c((255, 64, 168)), panel.inflate(-4, -4), 2, border_radius=24)
 
@@ -209,7 +215,7 @@ def draw_designer_screen(target, game):
     pal = resolve_board_palette(cfg)
 
     # Live rotating 3D preview box at top
-    prev_rect = pygame.Rect(88, 126, W - 176, 300)
+    prev_rect = pygame.Rect(ux0 + 88, 126, uw - 176, 300)
     draw_glass_rect(target, prev_rect, c((12, 10, 22, 255)), border_radius=20, dark_mode=True)
     game.renderer.render_board_preview(
         target,
@@ -246,7 +252,7 @@ def draw_designer_screen(target, game):
 
     for idx_r, (field, label, val_txt, swatch) in enumerate(rows):
         sel_row = (idx_r == game.designer_focus_row)
-        r_full = pygame.Rect(88, ry, W - 176, row_h)
+        r_full = pygame.Rect(ux0 + 88, ry, uw - 176, row_h)
         r_col = (52, 42, 84, 225) if sel_row else (32, 26, 52, 200)
         draw_glass_rect(target, r_full, c(r_col), border_radius=14, is_hovered=sel_row)
         if sel_row:
@@ -274,10 +280,10 @@ def draw_designer_screen(target, game):
         ry += step_y
 
     # Bottom action bar
-    bw = (W - 200) // 2
+    bw = (uw - 200) // 2
     by = H - 128
-    r_rand = pygame.Rect(88, by, bw, 70)
-    r_save = pygame.Rect(88 + bw + 24, by, bw, 70)
+    r_rand = pygame.Rect(ux0 + 88, by, bw, 70)
+    r_save = pygame.Rect(ux0 + 88 + bw + 24, by, bw, 70)
     for act, lbl, bcol, rct in (
         ("RANDOM", "RANDOMIZE DECK", (164, 62, 198), r_rand),
         ("SAVE", "SAVE JSON & BACK", (46, 178, 118), r_save),
@@ -294,17 +300,17 @@ def draw_lore_screen(target, game):
     """Draw Shared WinCurl 3 x PBGF Story & Gamepad/Steam Controller / Touch guide."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
-    cx = W // 2
-    panel = pygame.Rect(42, 46, W - 84, H - 92)
+    uw, ux0, cx = _ui_bounds(W)
+    panel = pygame.Rect(ux0 + 42, 46, uw - 84, H - 92)
     draw_glass_rect(target, panel, c((18, 14, 34, 238)), border_radius=26, dark_mode=True)
     pygame.draw.rect(target, c((72, 236, 255)), panel.inflate(-4, -4), 2, border_radius=24)
 
     draw_outlined_text(target, game.font_lg, "SHARED UNIVERSE & CONTROLS", c((255, 224, 96)), c((12, 12, 22)), center=(cx, 98), offset=2)
 
     hitboxes = []
-    tab_w = (W - 220) // 2
-    t1 = pygame.Rect(92, 138, tab_w, 58)
-    t2 = pygame.Rect(92 + tab_w + 36, 138, tab_w, 58)
+    tab_w = (uw - 220) // 2
+    t1 = pygame.Rect(ux0 + 92, 138, tab_w, 58)
+    t2 = pygame.Rect(ux0 + 92 + tab_w + 36, 138, tab_w, 58)
     for tidx, tlbl, rct in ((0, "1. WINCURL x PBGF STORY", t1), (1, "2. CONTROLS & GAMEPADS", t2)):
         sel = (game.lore_tab == tidx)
         col = (212, 58, 152) if sel else (52, 58, 82)
@@ -318,7 +324,7 @@ def draw_lore_screen(target, game):
         avail = (H - 154) - yy
         card_h = max(168, (avail - 3 * gap_c) // max(1, len(SHARED_UNIVERSE_CHAPTERS)))
         for ch_title, ch_body, ch_col in SHARED_UNIVERSE_CHAPTERS:
-            card = pygame.Rect(78, yy, W - 156, card_h)
+            card = pygame.Rect(ux0 + 78, yy, uw - 156, card_h)
             draw_glass_rect(target, card, c((28, 22, 48, 220)), border_radius=18, dark_mode=True)
             pygame.draw.rect(target, c(ch_col), (card.left + 8, card.top + 12, 6, card.height - 24), border_radius=3)
             target.blit(game.font_sm.render(ch_title, True, c(ch_col)), (card.left + 28, card.top + 14))
@@ -329,7 +335,7 @@ def draw_lore_screen(target, game):
             yy += card_h + gap_c
     else:
         pad_txt = f"Detected Gamepad: {game.gamepad.device_summary()}"
-        p_card = pygame.Rect(78, yy, W - 156, 62)
+        p_card = pygame.Rect(ux0 + 78, yy, uw - 156, 62)
         draw_glass_rect(target, p_card, c((36, 72, 92, 220)), border_radius=14, dark_mode=True)
         draw_outlined_text(target, game.font_sm, pad_txt, c((120, 255, 195)), c((12, 18, 24)), center=p_card.center, offset=1)
         yy += 86
@@ -345,17 +351,17 @@ def draw_lore_screen(target, game):
                 "B: Shuvit   |   LT: Manual   |   Back/Select: Camera   |   Guide/R3: 3D",
                 "Hardware HID trackpad pulses + SDL Rumble on Pop, Land, Grind & Crash!",
             ]),
-            ("DESKTOP KEYBOARD & PBGF SHORTCUTS", (255, 118, 206), [
-                "WASD / Arrows: Carve & Push   |   Space: Charge/Ollie   |   Z: Revert 180",
-                "Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   G: Battle Item   F: Lefty 1.5x",
-                "B: Mute Music   C: Camera (CHASE)   V: 3D R/G   [ / ]: Depth   Esc/P: Pause",
+            ("DESKTOP KEYBOARD & PBGF v7 SHORTCUTS", (255, 118, 206), [
+                "WASD / Arrows: Carve   |   Space: Ollie   |   N: Nollie   |   Shift/M: Manual",
+                "Q/J: Kickflip   E/L: Heelflip   R/K: Shuvit   Z: Revert / Rail Darkslide",
+                "G: Rock Item   F: Lefty 1.5x   B: Music Mute   C: Cam   V: 3D R/G   F11: Fullscreen",
             ]),
         ]
         for hdr, hcol, lines in sections:
-            target.blit(game.font_sm.render(hdr, True, c(hcol)), (88, yy))
+            target.blit(game.font_sm.render(hdr, True, c(hcol)), (ux0 + 88, yy))
             yy += 38
             for ln in lines:
-                target.blit(game.font_xs.render(ln, True, c((232, 238, 248))), (96, yy))
+                target.blit(game.font_xs.render(ln, True, c((232, 238, 248))), (ux0 + 96, yy))
                 yy += 34
             yy += 24
 
@@ -371,12 +377,12 @@ def draw_heat_wait_screen(target, game):
     """Draw 3-Heat Competition standings between heats & Final Podium."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
-    cx = W // 2
+    uw, ux0, cx = _ui_bounds(W)
     hm = game.heat_mgr
     if hm is None:
         return
 
-    panel = pygame.Rect(60, 140, W - 120, H - 280)
+    panel = pygame.Rect(ux0 + 60, 140, uw - 120, H - 280)
     draw_glass_rect(target, panel, c((20, 16, 38, 240)), border_radius=28, dark_mode=True)
     pygame.draw.rect(target, c((255, 206, 82)), panel.inflate(-4, -4), 2, border_radius=26)
 
@@ -389,7 +395,7 @@ def draw_heat_wait_screen(target, game):
     yy = 345
     for pos_i, (rname, hscores, tot) in enumerate(hm.standings(), 1):
         is_you = (rname == "YOU")
-        row_r = pygame.Rect(98, yy, W - 196, 88)
+        row_r = pygame.Rect(ux0 + 98, yy, uw - 196, 88)
         rcol = (46, 118, 152, 235) if is_you else (36, 30, 56, 210)
         draw_glass_rect(target, row_r, c(rcol), border_radius=16, is_hovered=is_you)
         if is_you:
@@ -421,11 +427,11 @@ def draw_heat_wait_screen(target, game):
 
 
 def draw_online_screens(target, game):
-    """Draw WinCurl 3 IRC Matchmaking Lobby, Room Prompt, Browser & Connecting screens."""
+    """Draw Public Rizon IRC Matchmaking Lobby, Hangout Chat, Room Browser & Connecting screens."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
-    cx = W // 2
-    panel = pygame.Rect(56, 110, W - 112, H - 220)
+    uw, ux0, cx = _ui_bounds(W)
+    panel = pygame.Rect(ux0 + 56, 92, uw - 112, H - 184)
     draw_glass_rect(target, panel, c((18, 16, 36, 242)), border_radius=28, dark_mode=True)
     pygame.draw.rect(target, c((68, 234, 255)), panel.inflate(-4, -4), 2, border_radius=26)
 
@@ -433,16 +439,16 @@ def draw_online_screens(target, game):
     st = game.app_state
 
     if st == "ONLINE_MENU":
-        draw_outlined_text(target, game.font_title, "IRC ONLINE LOBBY", c((78, 236, 255)), c((12, 12, 24)), center=(cx, 184), offset=3)
-        sub = game.font_xs.render("WinCurl 3 IRC Matchmaking Relay (#pbgf_* channels)", True, c((255, 178, 224)))
-        target.blit(sub, sub.get_rect(center=(cx, 238)))
+        draw_outlined_text(target, game.font_title, "IRC ONLINE LOBBY", c((78, 236, 255)), c((12, 12, 24)), center=(cx, 158), offset=3)
+        sub = game.font_xs.render("Live on irc.rizon.net:6667  (#pbgf_*  &  #wincurl*)", True, c((255, 178, 224)))
+        target.blit(sub, sub.get_rect(center=(cx, 208)))
 
         # Match type toggle pills
         mt_hdr = game.font_sm.render("SELECT MATCH TYPE:", True, c((255, 224, 96)))
-        target.blit(mt_hdr, mt_hdr.get_rect(center=(cx, 300)))
-        mt_w = (W - 220) // 3
+        target.blit(mt_hdr, mt_hdr.get_rect(center=(cx, 260)))
+        mt_w = (uw - 220) // 3
         for idx, (mt_id, mt_lbl) in enumerate((("BOARD_DUEL", "B.O.A.R.D. DUEL"), ("MK_BATTLE", "ROCK BATTLE"), ("FREE", "FREE SKATE"))):
-            r = pygame.Rect(92 + idx * (mt_w + 18), 332, mt_w, 64)
+            r = pygame.Rect(ux0 + 92 + idx * (mt_w + 18), 292, mt_w, 60)
             sel = (game.online_match_type == mt_id)
             draw_glass_rect(target, r, c((224, 62, 152) if sel else (52, 58, 82)), border_radius=16, is_hovered=sel)
             draw_outlined_text(target, game.font_xs, mt_lbl, c((255, 255, 255)), c((14, 14, 22)), center=r.center, offset=1)
@@ -450,11 +456,11 @@ def draw_online_screens(target, game):
 
         # Online Park Level switcher
         lp_hdr = game.font_sm.render("SELECT PARK LEVEL:", True, c((255, 224, 96)))
-        target.blit(lp_hdr, lp_hdr.get_rect(center=(cx, 438)))
-        lp_box = pygame.Rect(92, 466, W - 184, 66)
+        target.blit(lp_hdr, lp_hdr.get_rect(center=(cx, 386)))
+        lp_box = pygame.Rect(ux0 + 92, 412, uw - 184, 64)
         draw_glass_rect(target, lp_box, c((36, 30, 58, 220)), border_radius=16, dark_mode=True)
-        r_prev = pygame.Rect(lp_box.left + 10, lp_box.top + 8, 60, 50)
-        r_next = pygame.Rect(lp_box.right - 70, lp_box.top + 8, 60, 50)
+        r_prev = pygame.Rect(lp_box.left + 10, lp_box.top + 8, 60, 48)
+        r_next = pygame.Rect(lp_box.right - 70, lp_box.top + 8, 60, 48)
         draw_glass_rect(target, r_prev, c((68, 92, 132)), border_radius=12)
         draw_glass_rect(target, r_next, c((68, 92, 132)), border_radius=12)
         draw_outlined_text(target, game.font_sm, "<", c((255, 255, 255)), c((14, 14, 20)), center=r_prev.center)
@@ -464,39 +470,39 @@ def draw_online_screens(target, game):
         hitboxes.append(("lvl_prev", None, r_prev))
         hitboxes.append(("lvl_next", None, r_next))
 
-        # Main IRC actions
-        by = 576
+        # Main IRC actions including Public #pbgf_lobby Hangout Chat
+        by = 504
         for bid, lbl, bcol in (
             ("HOST", "HOST NEW #pbgf_ ROOM", (46, 174, 118)),
             ("JOIN", "JOIN ROOM BY NAME", (46, 152, 220)),
-            ("BROWSE", "BROWSE LIVE #pbgf_* ROOMS", (168, 68, 204)),
+            ("BROWSE", "BROWSE LIVE #pbgf_* & #wincurl*", (168, 68, 204)),
+            ("LOBBY_CHAT", "PUBLIC #pbgf_lobby CHAT & USERS", (218, 136, 42)),
             ("BACK", "BACK TO MAIN MENU", (198, 66, 72)),
         ):
-            r = pygame.Rect(cx - 260, by, 520, 82)
+            r = pygame.Rect(cx - 280, by, 560, 74)
             hov = (not IS_MOBILE) and r.collidepoint(game.mouse_pos.x, game.mouse_pos.y)
             draw_glass_rect(target, r, c(bcol), border_radius=20, is_hovered=hov)
-            draw_outlined_text(target, game.font_md, lbl, c((255, 255, 255)), c((14, 14, 24)), center=r.center, offset=2)
+            draw_outlined_text(target, game.font_sm, lbl, c((255, 255, 255)), c((14, 14, 24)), center=r.center, offset=2)
             hitboxes.append((bid, None, r))
-            by += 104
+            by += 88
 
     elif st == "ROOM_PROMPT":
         role_txt = "HOST #pbgf_ ROOM" if game.irc_prompt_is_host else "JOIN #pbgf_ ROOM"
-        draw_outlined_text(target, game.font_lg, role_txt, c((255, 224, 96)), c((12, 12, 24)), center=(cx, 188), offset=3)
-        sub = game.font_xs.render("Type room name on keyboard OR tap a quick lounge preset:", True, c((210, 226, 242)))
-        target.blit(sub, sub.get_rect(center=(cx, 246)))
+        draw_outlined_text(target, game.font_lg, role_txt, c((255, 224, 96)), c((12, 12, 24)), center=(cx, 176), offset=3)
+        sub = game.font_xs.render("Type room name on keyboard OR tap a quick Shed Bar preset:", True, c((210, 226, 242)))
+        target.blit(sub, sub.get_rect(center=(cx, 232)))
 
-        inp_r = pygame.Rect(110, 290, W - 220, 84)
+        inp_r = pygame.Rect(ux0 + 110, 276, uw - 220, 84)
         draw_glass_rect(target, inp_r, c((28, 36, 58, 240)), border_radius=18, is_hovered=True)
         pygame.draw.rect(target, c((72, 236, 255)), inp_r, 2, border_radius=18)
         cursor = "_" if int(game.t_sec * 2.5) % 2 == 0 else " "
         txt = f"#pbgf_{game.irc_room_input}{cursor}"
         draw_outlined_text(target, game.font_md, txt, c((255, 255, 255)), c((10, 12, 20)), center=inp_r.center)
 
-        # Mobile-friendly quick presets
-        qw = (W - 240) // 2
-        qx = 110
-        qy = 410
-        for idx, qname in enumerate(("shedbar", "cove27", "velvet", "afterhrs")):
+        qw = (uw - 240) // 2
+        qx = ux0 + 110
+        qy = 396
+        for idx, qname in enumerate(("shedbar", "rissers", "velvet", "afterhrs")):
             rx = qx + (idx % 2) * (qw + 20)
             ry = qy + (idx // 2) * 78
             r = pygame.Rect(rx, ry, qw, 64)
@@ -504,8 +510,8 @@ def draw_online_screens(target, game):
             draw_outlined_text(target, game.font_sm, f"#pbgf_{qname}", c((255, 232, 148)), c((14, 14, 20)), center=r.center)
             hitboxes.append(("preset_room", qname, r))
 
-        r_go = pygame.Rect(cx - 240, 620, 480, 84)
-        r_bk = pygame.Rect(cx - 240, 728, 480, 76)
+        r_go = pygame.Rect(cx - 240, 610, 480, 84)
+        r_bk = pygame.Rect(cx - 240, 718, 480, 76)
         draw_glass_rect(target, r_go, c((46, 178, 118)), border_radius=20, is_hovered=True)
         draw_glass_rect(target, r_bk, c((198, 66, 72)), border_radius=20)
         draw_outlined_text(target, game.font_md, "CONNECT TO IRC", c((255, 255, 255)), c((12, 16, 22)), center=r_go.center)
@@ -514,35 +520,80 @@ def draw_online_screens(target, game):
         hitboxes.append(("BACK", None, r_bk))
 
     elif st == "SERVER_BROWSER":
-        draw_outlined_text(target, game.font_lg, "LIVE #pbgf_* ROOMS", c((255, 118, 208)), c((12, 12, 24)), center=(cx, 184), offset=3)
+        draw_outlined_text(target, game.font_lg, "LIVE RIZON CHANNELS", c((255, 118, 208)), c((12, 12, 24)), center=(cx, 168), offset=3)
         rooms = game.irc_browser_rooms
         if game.irc_browser_loading:
-            msg = "Querying IRC channels..."
+            msg = "Querying public irc.rizon.net (#pbgf_* & #wincurl*)..."
         elif game.irc_browser_err:
             msg = f"Error: {game.irc_browser_err}"
         elif not rooms:
-            msg = "No public #pbgf_* rooms found right now — Host one!"
+            msg = "No public rooms hosted right now — Host one or visit #pbgf_lobby!"
         else:
-            msg = f"Found {len(rooms)} active room(s) — tap to join:"
-        target.blit(game.font_sm.render(msg, True, c((180, 232, 248))), (100, 236))
+            msg = f"Found {len(rooms)} active room(s) — tap a PBGF room to join:"
+        target.blit(game.font_xs.render(msg, True, c((180, 232, 248))), (ux0 + 96, 218))
 
-        yy = 295
-        for room_info in rooms[:6]:
+        yy = 266
+        for room_info in rooms[:7]:
+            rgame = room_info.get("game", "PBGF")
             rname = room_info.get("room", "shedbar")
             users = room_info.get("users", 1)
-            rr = pygame.Rect(98, yy, W - 196, 76)
-            draw_glass_rect(target, rr, c((44, 58, 92, 225)), border_radius=16)
-            draw_outlined_text(target, game.font_md, f"#pbgf_{rname}   ({users} users)", c((255, 255, 255)), c((12, 16, 22)), center=rr.center)
-            hitboxes.append(("join_room", rname, rr))
-            yy += 92
+            rtopic = str(room_info.get("topic", ""))[:36]
+            rr = pygame.Rect(ux0 + 94, yy, uw - 188, 74)
+            is_pbgf = (rgame == "PBGF")
+            draw_glass_rect(target, rr, c((44, 58, 92, 225) if is_pbgf else (58, 44, 78, 200)), border_radius=16)
+            prefix = f"[{rgame}] "
+            disp = f"{prefix}#pbgf_{rname}" if is_pbgf else f"{prefix}{rname}"
+            draw_outlined_text(target, game.font_sm, f"{disp}  ({users}u)  {rtopic}", c((255, 255, 255)), c((12, 16, 22)), center=rr.center, offset=1)
+            if is_pbgf:
+                hitboxes.append(("join_room", rname, rr))
+            yy += 86
 
-        r_ref = pygame.Rect(cx - 240, H - 300, 480, 74)
-        r_bk = pygame.Rect(cx - 240, H - 208, 480, 74)
+        r_ref = pygame.Rect(cx - 240, H - 290, 480, 72)
+        r_bk = pygame.Rect(cx - 240, H - 200, 480, 72)
         draw_glass_rect(target, r_ref, c((48, 152, 212)), border_radius=18)
         draw_glass_rect(target, r_bk, c((198, 66, 72)), border_radius=18)
         draw_outlined_text(target, game.font_md, "REFRESH CHANNELS", c((255, 255, 255)), c((12, 16, 22)), center=r_ref.center)
         draw_outlined_text(target, game.font_md, "BACK", c((255, 255, 255)), c((12, 16, 22)), center=r_bk.center)
         hitboxes.append(("REFRESH", None, r_ref))
+        hitboxes.append(("BACK", None, r_bk))
+
+    elif st == "LOBBY_CHAT":
+        draw_outlined_text(target, game.font_lg, "#pbgf_lobby PUBLIC HANGOUT", c((255, 224, 96)), c((12, 12, 24)), center=(cx, 152), offset=3)
+        users_list = ", ".join(game.irc_lobby_names[:10]) if game.irc_lobby_names else "Connecting..."
+        target.blit(game.font_xs.render(f"Online in #pbgf_lobby: {users_list}", True, c((120, 255, 195))), (ux0 + 90, 198))
+
+        chat_box = pygame.Rect(ux0 + 86, 236, uw - 172, 460)
+        draw_glass_rect(target, chat_box, c((12, 14, 28, 230)), border_radius=18, dark_mode=True)
+        pygame.draw.rect(target, c((72, 236, 255)), chat_box, 1, border_radius=18)
+        cy_msg = chat_box.top + 18
+        for sender_m, txt_m in game.irc_lobby_messages[-12:]:
+            mcol = (255, 214, 88) if sender_m == "SYSTEM" else ((78, 236, 255) if sender_m == "YOU" else (238, 242, 250))
+            line_s = f"{sender_m}: {txt_m}"[:68]
+            target.blit(game.font_xs.render(line_s, True, c(mcol)), (chat_box.left + 16, cy_msg))
+            cy_msg += 35
+
+        cursor = "_" if int(game.t_sec * 2.5) % 2 == 0 else " "
+        in_r = pygame.Rect(ux0 + 86, 712, uw - 172, 58)
+        draw_glass_rect(target, in_r, c((28, 38, 60, 235)), border_radius=14, is_hovered=True)
+        pygame.draw.rect(target, c((255, 92, 188)), in_r, 2, border_radius=14)
+        say_txt = f"Say (Enter to send): {game.irc_chat_input}{cursor}"
+        target.blit(game.font_xs.render(say_txt[:66], True, c((255, 255, 255))), (in_r.left + 16, in_r.centery - 11))
+
+        # Quick preset chat pings for controller/touch players
+        qw = (uw - 212) // 3
+        for qi, qtxt in enumerate(("Anyone for Battle?", "Meet in #pbgf_shedbar!", "Playing v7.0!")):
+            qr = pygame.Rect(ux0 + 86 + qi * (qw + 20), 788, qw, 52)
+            draw_glass_rect(target, qr, c((68, 86, 134)), border_radius=12)
+            draw_outlined_text(target, game.font_xs, qtxt, c((255, 236, 148)), c((12, 14, 22)), center=qr.center, offset=1)
+            hitboxes.append(("quick_say", qtxt, qr))
+
+        r_host = pygame.Rect(ux0 + 86, H - 208, (uw - 196) // 2, 74)
+        r_bk = pygame.Rect(r_host.right + 24, H - 208, (uw - 196) // 2, 74)
+        draw_glass_rect(target, r_host, c((46, 178, 118)), border_radius=18)
+        draw_glass_rect(target, r_bk, c((198, 66, 72)), border_radius=18)
+        draw_outlined_text(target, game.font_sm, "HOST #pbgf_shedbar", c((255, 255, 255)), c((12, 16, 22)), center=r_host.center)
+        draw_outlined_text(target, game.font_sm, "BACK", c((255, 255, 255)), c((12, 16, 22)), center=r_bk.center)
+        hitboxes.append(("HOST_SHED", None, r_host))
         hitboxes.append(("BACK", None, r_bk))
 
     elif st == "NET_CONNECTING":
@@ -576,7 +627,7 @@ def draw_career_screen(target, game):
     """Draw the 5-Stop Story Career Tour linking PBGF Tool Shed Bar & WinCurl 3 cameos."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
-    cx = W // 2
+    uw, ux0, cx = _ui_bounds(W)
     hitboxes = []
     cm = game.career_mgr
 
@@ -586,14 +637,14 @@ def draw_career_screen(target, game):
     target.blit(t_sub, t_sub.get_rect(center=(cx, 108)))
 
     yy = 136
-    card_w = W - 96
+    card_w = uw - 96
     card_h = 166
     for stop in TOUR_STOPS:
         idx = stop["idx"]
         unlocked = idx <= cm.unlocked_idx
         done = cm.is_completed(idx)
         sel = idx == cm.selected_idx
-        rect = pygame.Rect(48, yy, card_w, card_h)
+        rect = pygame.Rect(ux0 + 48, yy, card_w, card_h)
         hov = (not IS_MOBILE) and rect.collidepoint(game.mouse_pos.x, game.mouse_pos.y)
         base_col = stop["color"] if unlocked else (46, 52, 68)
         card_fill = (52, 46, 32, 238) if sel else (34, 42, 64, 225)
@@ -605,15 +656,15 @@ def draw_career_screen(target, game):
 
         status_txt = "[TROPHY WON]" if done else ("[READY - TAP TO SELECT]" if unlocked else "[LOCKED]")
         status_col = (120, 255, 165) if done else ((255, 232, 108) if unlocked else (160, 170, 188))
-        draw_outlined_text(target, game.font_sm, f"{stop['title']}   •   Boss: {stop['boss']}", c((255, 255, 255) if unlocked else (160, 168, 182)), c((12, 14, 22)), topleft=(72, yy + 14), offset=2)
-        draw_outlined_text(target, game.font_xs, status_txt, c(status_col), c((12, 14, 22)), midright=(W - 72, yy + 28), offset=1)
+        draw_outlined_text(target, game.font_sm, f"{stop['title']}   •   Boss: {stop['boss']}", c((255, 255, 255) if unlocked else (160, 168, 182)), c((12, 14, 22)), topleft=(rect.left + 24, yy + 14), offset=2)
+        draw_outlined_text(target, game.font_xs, status_txt, c(status_col), c((12, 14, 22)), midright=(rect.right - 24, yy + 28), offset=1)
 
         taunt_s = game.font_xs.render(f"Goal: {stop['taunt']}", True, c((224, 232, 246) if unlocked else (130, 138, 152)))
-        target.blit(taunt_s, (72, yy + 58))
+        target.blit(taunt_s, (rect.left + 24, yy + 58))
         best_sc = cm.completed.get(str(idx), 0)
         rew_txt = f"Reward: {stop['reward']}   |   Mode: {stop['mode'].replace('_', ' ')}   |   Best: {best_sc:,}"
         rew_s = game.font_xs.render(rew_txt, True, c((160, 242, 255) if unlocked else (115, 125, 140)))
-        target.blit(rew_s, (72, yy + 96))
+        target.blit(rew_s, (rect.left + 24, yy + 96))
 
         if unlocked:
             hitboxes.append(("select_stop", idx, rect))
@@ -634,7 +685,7 @@ def draw_park_builder_screen(target, game):
     """Interactive 7x9 Custom Park Builder with piece palette, rotation & IRC share."""
     c = game._ui_c
     W, H = game.canvas_w, game.canvas_h
-    cx = W // 2
+    uw, ux0, cx = _ui_bounds(W)
     hitboxes = []
     pdata = game.builder_park_data
     pieces = pdata.get("pieces", [])
@@ -646,8 +697,8 @@ def draw_park_builder_screen(target, game):
     hs = game.font_xs.render(hint, True, c((212, 228, 244)))
     target.blit(hs, hs.get_rect(center=(cx, 94)))
 
-    # 7x9 Interactive Arena Map Grid
-    grid_x0 = 64
+    # 7x9 Interactive Arena Map Grid centered cleanly in ui_bounds
+    grid_x0 = ux0 + 64
     grid_y0 = 128
     cell_px = 68
     grid_w = GRID_COLS * cell_px
@@ -676,7 +727,7 @@ def draw_park_builder_screen(target, game):
 
     # Right panel: Piece Palette + Tools + Actions
     px = grid_x0 + grid_w + 32
-    pw = W - px - 42
+    pw = ux0 + uw - px - 42
     py = 128
     draw_outlined_text(target, game.font_sm, "PIECE PALETTE", c((255, 206, 86)), c((12, 12, 22)), topleft=(px, py), offset=2)
     py += 36

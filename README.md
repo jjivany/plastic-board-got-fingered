@@ -1,4 +1,4 @@
-# Plastic Board Got Fingered (PBGF) — Version 6.0
+# Plastic Board Got Fingered (PBGF) — Version 7.0
 
 A playable 3D Python + Pygame-CE / Pygbag / Android touch-sports fingerboarding parody combining late-80s tool shed bar humor (**The Tool Shed Guy**), street & transition combo chains, a neon alley dive-bar aesthetic (`OPEN LATE 2027`), and a shared story universe with *WinCurl 3* cameos.
 
@@ -15,23 +15,26 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch-sports fingerboarding 
 | **itch.io** | https://jayjayivanygmailcom.itch.io/plastic-board-got-fingered | Cross-platform storefront & Web HTML5 / Desktop / APK channels |
 | **GitHub Releases** | https://github.com/jjivany/plastic-board-got-fingered/releases | Standalone Linux, Windows `.exe`, macOS `.zip`, Android `.apk`, iOS `.ipa`, `.whl` |
 | **PyPI (`pip`)** | `pip install plastic-board-got-fingered` | Launches via `plasticboard` (or `plasticboard --ultra` for 3D glasses mode) |
-| **Changelog** | [CHANGELOG.md](CHANGELOG.md) | Version-by-version history through `v0.6.0` |
+| **Changelog** | [CHANGELOG.md](CHANGELOG.md) | Version-by-version history through `v0.7.0` |
 
 ### Run From Source
 ```bash
-/home/jason/wincurl/.venv/bin/python main.py          # Unified Launcher (Chase camera default)
+/home/jason/wincurl/.venv/bin/python main.py          # Unified Launcher (Chase camera default, F11 fullscreen)
 /home/jason/wincurl/.venv/bin/python main.py --ultra  # Boot with Red(L)/Green(R) Stereoscopic 3D enabled
 ```
 
 ---
 
-## What's New in Version 6.0 (`v0.6.0`)
+## What's New in Version 7.0 (`v0.7.0`)
 
-- **PBGF / Tool Shed Bar Identity & "The Tool Shed Guy":** Simplified the main branding cleanly to **Plastic Board Got Fingered (PBGF)** with **PBGF Tool Shed Bar** venue signage (`OPEN LATE 2027`) and renamed the signature mascot/preset/bot (`The Tool Shed Guy`, `TOOL SHED GUY 87`, `Tool Shed Guy Bot`, `PB_ToolShedGuy`, `MY SHED BAR`).
-- **Original PBGF Crew + *WinCurl 3* Cameos:** Original bosses lead the Story Career Tour (`Griptape Gord`, `Lefty Vic`, `Roxanne Velvet`, `Sunny Slick & The Tool Shed Guy`, `DJ Vinyl Tap`) while *WinCurl 3* characters (`Ashburn` and `Poly Mer`) appear as brief guest cameos.
-- **Persistent Music-Only Mute (`B` / `BGM`) & 7 Procedural Chiptunes:** Each stage and the main menu now have distinct procedural 8-bit chiptunes (`theme_menu` + 6 level/turbo tracks). Press `B` or click `BGM: ON/OFF` in the Menu, HUD, or Pause overlay to mute music while keeping sound effects active — now saved across launches to `~/.config/plastic_board_got_fingered/audio_prefs.json`.
-- **Tour Mode & B.O.A.R.D. Duel Crash Fixes:** Fixed `BoardMatchManager.step(...)` network argument handling and `CareerTourManager.check_goal(...)` score tracking (`board.total_score`), added `HeatCompManager.comp_finished`, and ensured Heat 3 progression and retries carry the active Career stop cleanly.
-- **Trusted Publishing Workflow + Improved Documentation:** Added `.github/workflows/publish-pypi.yml`, updated Android (`version = 0.6.0`, `android.numeric_version = 12`, 16 KB page aligned) & iOS CI release targets (`v0.6.0`), bumped board/ghost serialization to `v6`, and expanded documentation (`README.md` + `CHANGELOG.md`).
+- **Fullscreen Widescreen Mode (`F11` / `Alt+Enter` / `FULL` Button):** Dynamically expands the virtual 3D canvas (`_sync_canvas_to_screen`) so `16:9` fullscreen fills edge-to-edge with zero black bars while keeping menus, modals, and online screens centered (`min(canvas_w, 960)`).
+- **Endless Mode Downhill Slope Fix:** Corrected the terrain-normal pitch sign in `physics_board.py` so decks angle smoothly nose-down with *Booze Boulevard*'s `-0.21` grade instead of holding a tail manual.
+- **Kart Balloon-Battle Style Curling Rock Battle Overhaul:**
+  - Terrain-snapped `?` Mystery Ice Cubes with spinning wireframes, pulsing floor halos, and vertical beacons across all 6 skateparks.
+  - **Item Roulette HUD Slot & Mini Arena Radar** tracking every crate, rival, projectile, player vector, and shifting Curling House Ring.
+  - **7-Item Parody Arsenal:** `TRIPLE_STONES` (3 orbiting granite shield/ammo stones), `SEEKER_STONE` (homing Skipper), `LOVE_BOMB` (wall-ricocheting Bumper Boulder), `SUNTAN_SLICK` (3-puddle cluster), `BIKINI_SHIELD` (Sweep Star Shield + contact rock steal), `DISCO_BLAST`, and `BLUE_PILL`, plus `+15s` **Final Hammer Overtime** on ties.
+- **Live Public IRC `#pbgf_lobby` Lounge & `#wincurl*` Cross-Game Browser:** Persistent public hangout chat on `irc.rizon.net:6667` (`#pbgf_lobby`) with real-time user roster (`NAMES`), `[HOST]` room beacons, and combined `#pbgf_*` + `#wincurl*` discovery in `ONLINE ROOMS`.
+- **Risser's Beach Bikini + New `N` Nollie & `Z` Darkslide Tricks:** Updated board preset/graphic/wheel naming to `RISSER'S BEACH BIKINI` / `RISSER'S BIKINI` / `Risser's Surf` (preserving compatibility for older configs), and added `N` Nollie + `Z` Darkslide rail/air tricks (`210` pts/sec) alongside `Z` Reverts.
 
 ---
 
@@ -94,11 +97,13 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch-sports fingerboarding 
 | `Q` / `J` | Kickflip |
 | `E` / `L` | Heelflip |
 | `R` / `K` | Pop Shuvit |
-| `Z` | Revert 180 powerslide (grounded) |
+| `N` | Nollie (nose-first pop) |
+| `Z` | Darkslide (air / rail invert) or Revert 180 (grounded) |
 | `Shift` / `M` | Manual balance |
 | `F` | Toggle Lefty / Southpaw Stance (`1.5x` score multiplier) |
 | `G` / `Enter` | Use Curling Rock Battle item |
 | `B` | Toggle **Music-Only Mute** (`BGM: ON/OFF`, keeps SFX active) |
+| `F11` / `Alt+Enter` | Toggle Fullscreen widescreen display |
 | `1–6` | Quick-switch Skateparks 1–6 |
 | `C` | Cycle camera (`CHASE`, `CORNER`, `DIORAMA`) |
 | `V` | Toggle Red(L)/Green(R) Stereoscopic 3D |
@@ -112,10 +117,10 @@ A playable 3D Python + Pygame-CE / Pygbag / Android touch-sports fingerboarding 
 ## Configuration & Save Files
 
 On Linux/macOS/Windows desktop builds, user saves live under `~/.config/plastic_board_got_fingered/` (and `ANDROID_PRIVATE` on Android; in-memory on Web):
-- `board_custom.json` — Active customized deck/trucks/wheels/tune JSON profile (`version: 6`)
+- `board_custom.json` — Active customized deck/trucks/wheels/tune JSON profile (`version: 7`)
 - `career_save.json` — 5-Stop Career Tour unlocked stops and trophy best scores
 - `custom_park.json` — 7x9 Custom Shed Bar park layout
-- `ghost_best_<level_id>.json` — Best run 15 Hz keyframe ghost replays (`v: 6`)
+- `ghost_best_<level_id>.json` — Best run 15 Hz keyframe ghost replays (`v: 7`)
 - `audio_prefs.json` — Persistent music-only mute preference (`music_muted`)
 
 ---

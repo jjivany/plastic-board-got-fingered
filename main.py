@@ -1,4 +1,4 @@
-"""Plastic Board Got Fingered (PBGF) — Version 6.0.
+"""Plastic Board Got Fingered (PBGF) — Version 7.0.
 
 Levels:
 - Level 1: Snaking Hangers (24-Pack Tray, Brick Plane, Popsicle Ramp & White Hanger)
@@ -43,6 +43,7 @@ from pygame.locals import (
     K_DOWN,
     K_ESCAPE,
     K_EQUALS,
+    K_F11,
     K_LEFT,
     K_LEFTBRACKET,
     K_LSHIFT,
@@ -65,6 +66,7 @@ from pygame.locals import (
     K_k,
     K_l,
     K_m,
+    K_n,
     K_p,
     K_q,
     K_r,
@@ -74,6 +76,7 @@ from pygame.locals import (
     K_w,
     K_x,
     K_z,
+    KMOD_ALT,
     MOUSEBUTTONDOWN,
     MOUSEBUTTONUP,
     MOUSEMOTION,
@@ -153,8 +156,8 @@ from ui_screens import (
 )
 
 GAME_TITLE = "Plastic Board Got Fingered"
-GAME_BUILD_TAG = "v6.0 • PBGF"
-ULTRA_BUILD_TAG = "v6.0 • 3D R(L)/G(R)"
+GAME_BUILD_TAG = "v7.0 • PBGF"
+ULTRA_BUILD_TAG = "v7.0 • 3D R(L)/G(R)"
 
 
 class PlasticBoardGame:
@@ -190,6 +193,8 @@ class PlasticBoardGame:
         self._fps_logged = False
         self.canvas_w = BASE_WIDTH
         self.canvas_h = BASE_HEIGHT
+        self.is_fullscreen = False
+        self._windowed_size = (720, 960)
         self.clock = None
         self.running = True
 
@@ -251,6 +256,9 @@ class PlasticBoardGame:
         self.irc_browser_rooms = []
         self.irc_browser_loading = False
         self.irc_browser_err = ""
+        self.irc_lobby_messages = []
+        self.irc_lobby_names = []
+        self.irc_chat_input = ""
 
         self.t_sec = 0.0
         self.heat_time = 90.0
@@ -379,9 +387,10 @@ class PlasticBoardGame:
             if desk_h > 0 and self.canvas_h > desk_h * 0.80:
                 target_h = int(desk_h * 0.80)
                 target_w = int(target_h * (self.canvas_w / self.canvas_h))
-                self.screen = pygame.display.set_mode((target_w, target_h), RESIZABLE | DOUBLEBUF)
+                self._windowed_size = (target_w, target_h)
             else:
-                self.screen = pygame.display.set_mode((self.canvas_w, self.canvas_h), RESIZABLE | DOUBLEBUF)
+                self._windowed_size = (self.canvas_w, self.canvas_h)
+            self.screen = pygame.display.set_mode(self._windowed_size, RESIZABLE | DOUBLEBUF)
 
         if IS_ANDROID:
             argb_masks = (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
@@ -419,7 +428,7 @@ class PlasticBoardGame:
                 self.world_surf = None
         else:
             set_target_alpha_masks(None)
-            self.canvas = pygame.Surface((self.canvas_w, self.canvas_h)).convert()
+            self._sync_canvas_to_screen(relayout=False)
             self.world_surf = None
 
         self.clock = pygame.time.Clock()
@@ -462,6 +471,9 @@ class PlasticBoardGame:
         c3_w, c3_g = 294, 17
         c5_w, c5_g = 172, 14
 
+        # Row 5: Story & Quick Settings (y = 832, h = 60)
+        c6_g = 12
+        c6_w = (mw - c6_g * 5) // 6
         self.menu_buttons = [
             # Row 1: Hero Play + Endless + Story Career (y = 434, h = 82)
             ("SNAKE", "PLAY: SNAKE RUN (90s)", (28, 172, 198), pygame.Rect(mx0, 434, 446, 82)),
@@ -479,20 +491,21 @@ class PlasticBoardGame:
             ("DESIGNER", "BOARD DESIGNER", (206, 146, 38), pygame.Rect(mx0, 744, c3_w, 68)),
             ("PARK_BUILDER", "PARK BUILDER", (44, 148, 206), pygame.Rect(mx0 + c3_w + c3_g, 744, c3_w, 68)),
             ("REPLAY", "REPLAY THEATRE", (156, 78, 206), pygame.Rect(mx0 + (c3_w + c3_g) * 2, 744, c3_w, 68)),
-            # Row 5: Story & Quick Settings (y = 832, h = 60)
-            ("LORE", "STORY & HELP", (76, 92, 138), pygame.Rect(mx0, 832, c5_w, 60)),
-            ("CAM", "CAM: CHASE", (86, 78, 148), pygame.Rect(mx0 + (c5_w + c5_g), 832, c5_w, 60)),
-            ("MUSIC_MUTE", "BGM: ON", (44, 142, 168), pygame.Rect(mx0 + (c5_w + c5_g) * 2, 832, c5_w, 60)),
-            ("MUTE", "SFX: ON", (62, 76, 98), pygame.Rect(mx0 + (c5_w + c5_g) * 3, 832, c5_w, 60)),
-            ("STEREO", "3D R/G: OFF", (184, 108, 34), pygame.Rect(mx0 + (c5_w + c5_g) * 4, 832, c5_w, 60)),
+            # Row 5: Quick Settings + Fullscreen
+            ("LORE", "STORY & HELP", (76, 92, 138), pygame.Rect(mx0, 832, c6_w, 60)),
+            ("CAM", "CAM: CHASE", (86, 78, 148), pygame.Rect(mx0 + (c6_w + c6_g), 832, c6_w, 60)),
+            ("MUSIC_MUTE", "BGM: ON", (44, 142, 168), pygame.Rect(mx0 + (c6_w + c6_g) * 2, 832, c6_w, 60)),
+            ("MUTE", "SFX: ON", (62, 76, 98), pygame.Rect(mx0 + (c6_w + c6_g) * 3, 832, c6_w, 60)),
+            ("STEREO", "3D R/G: OFF", (184, 108, 34), pygame.Rect(mx0 + (c6_w + c6_g) * 4, 832, c6_w, 60)),
+            ("FULL", "FULL: OFF", (58, 118, 168), pygame.Rect(mx0 + (c6_w + c6_g) * 5, 832, c6_w, 60)),
         ]
 
-        # Clean v5 HUD buttons (separate Music & SFX toggles!)
+        mid_x = max(428, min(W - 530, cx - 137))
         self.hud_buttons = [
-            ("STEREO", pygame.Rect(428, 22, 274, 50)),
+            ("STEREO", pygame.Rect(mid_x, 22, 274, 50)),
             ("CAM", pygame.Rect(W - 245, 22, 222, 50)),
-            ("MUSIC_MUTE", pygame.Rect(428, 80, 132, 46)),
-            ("MUTE", pygame.Rect(570, 80, 132, 46)),
+            ("MUSIC_MUTE", pygame.Rect(mid_x, 80, 132, 46)),
+            ("MUTE", pygame.Rect(mid_x + 142, 80, 132, 46)),
             ("LEFTY", pygame.Rect(W - 245, 80, 106, 46)),
             ("PADS", pygame.Rect(W - 129, 80, 106, 46)),
             ("PAUSE", pygame.Rect(W - 245, 134, 222, 46)),
@@ -507,17 +520,70 @@ class PlasticBoardGame:
         self.use_item_btn_rect = pygame.Rect(cx - 104, H - 140, 208, 108)
 
         self.pause_buttons = [
-            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 98, 440, 62)),
-            ("MUSIC_MUTE", "BGM: ON", (44, 142, 168), pygame.Rect(cx - 220, cy - 26, 440, 62)),
-            ("RESTART", "RESTART RUN", (38, 142, 208), pygame.Rect(cx - 220, cy + 46, 440, 62)),
-            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 118, 440, 62)),
-            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 190, 440, 62)),
+            ("RESUME", "RESUME SESSION", (52, 166, 108), pygame.Rect(cx - 220, cy - 120, 440, 56)),
+            ("MUSIC_MUTE", "BGM: ON", (44, 142, 168), pygame.Rect(cx - 220, cy - 52, 440, 56)),
+            ("FULL", "FULLSCREEN (F11)", (58, 118, 168), pygame.Rect(cx - 220, cy + 16, 440, 56)),
+            ("RESTART", "RESTART RUN", (38, 142, 208), pygame.Rect(cx - 220, cy + 84, 440, 56)),
+            ("CAM", "SWITCH CAMERA", (112, 86, 168), pygame.Rect(cx - 220, cy + 152, 440, 56)),
+            ("MENU", "MAIN MENU", (202, 68, 62), pygame.Rect(cx - 220, cy + 220, 440, 56)),
         ]
 
         self.over_buttons = [
             ("RETRY", "SKATE AGAIN", (42, 156, 214), pygame.Rect(cx - 220, cy + 180, 440, 88)),
             ("MENU", "MAIN MENU", (88, 96, 116), pygame.Rect(cx - 220, cy + 292, 440, 84)),
         ]
+
+    def _sync_canvas_to_screen(self, relayout=True):
+        """Adapt virtual canvas width/height to desktop aspect ratio for zero-letterbox widescreen."""
+        if not IS_MOBILE and not IS_WEB and self.screen is not None:
+            ww, wh = max(320, self.screen.get_width()), max(420, self.screen.get_height())
+            aspect = ww / float(wh)
+            base_aspect = BASE_WIDTH / float(BASE_HEIGHT)
+            if aspect >= base_aspect:
+                new_h = BASE_HEIGHT
+                new_w = max(BASE_WIDTH, min(2560, int(round(BASE_HEIGHT * aspect))))
+            else:
+                new_w = BASE_WIDTH
+                new_h = max(BASE_HEIGHT, min(2200, int(round(BASE_WIDTH / aspect))))
+        else:
+            new_w, new_h = self.canvas_w, self.canvas_h
+
+        if self.canvas is None or new_w != self.canvas_w or new_h != self.canvas_h:
+            self.canvas_w = new_w
+            self.canvas_h = new_h
+            self.canvas = pygame.Surface((self.canvas_w, self.canvas_h)).convert()
+            self._dim_cache.clear()
+            if relayout and self.font_title is not None:
+                self._layout_ui()
+
+    def _resize_desktop_window(self, new_w, new_h):
+        if IS_MOBILE or IS_WEB or self.is_fullscreen:
+            return
+        w = max(400, int(new_w))
+        h = max(520, int(new_h))
+        self._windowed_size = (w, h)
+        self.screen = pygame.display.set_mode((w, h), RESIZABLE | DOUBLEBUF)
+        self._sync_canvas_to_screen()
+
+    def toggle_fullscreen(self):
+        """Toggle desktop fullscreen cleanly (F11 / Alt+Enter) and rescale canvas edge-to-edge."""
+        if IS_MOBILE or IS_WEB:
+            return self.is_fullscreen
+        if not self.is_fullscreen:
+            if self.screen is not None:
+                self._windowed_size = self.screen.get_size()
+            desk_sizes = pygame.display.get_desktop_sizes()
+            fw, fh = desk_sizes[0] if desk_sizes else (1920, 1080)
+            self.screen = pygame.display.set_mode((max(640, fw), max(480, fh)), FULLSCREEN | DOUBLEBUF)
+            self.is_fullscreen = True
+        else:
+            self.screen = pygame.display.set_mode(self._windowed_size, RESIZABLE | DOUBLEBUF)
+            self.is_fullscreen = False
+        self._sync_canvas_to_screen()
+        self.board.banner_text = "FULLSCREEN (F11)" if self.is_fullscreen else "WINDOWED MODE (F11)"
+        self.board.banner_timer = 1.4
+        self.board.banner_color = (78, 236, 255)
+        return self.is_fullscreen
 
     def scale_pos(self, pos):
         if IS_MOBILE or IS_WEB:
@@ -848,6 +914,8 @@ class PlasticBoardGame:
             self.audio.set_muted(not self.audio.muted)
         elif bid == "STEREO":
             self._toggle_stereo_rg()
+        elif bid == "FULL":
+            self.toggle_fullscreen()
 
     def _on_pointer_down(self, pid, pos):
         mx, my = pos.x, pos.y
@@ -1042,6 +1110,8 @@ class PlasticBoardGame:
                         self.app_state = "PLAY"
                     elif bid == "MUSIC_MUTE":
                         self.audio.toggle_music_muted()
+                    elif bid == "FULL":
+                        self.toggle_fullscreen()
                     elif bid == "RESTART":
                         self.start_run(self.game_mode, career_stop_idx=self.active_career_stop)
                     elif bid == "CAM":
@@ -1145,9 +1215,25 @@ class PlasticBoardGame:
                     self.irc_browser_loading = True
                     self.app_state = "SERVER_BROWSER"
                     self.net.connect(os.environ.get("USER", "ToolShedGuy"), False, "lobby", mode="BROWSE", board_cfg=self.board_cfg)
+                elif kind == "LOBBY_CHAT":
+                    self.irc_lobby_messages = [("SYSTEM", "Connecting to public #pbgf_lobby on irc.rizon.net...")]
+                    self.irc_lobby_names = []
+                    self.irc_chat_input = ""
+                    self.app_state = "LOBBY_CHAT"
+                    self.net.connect(os.environ.get("USER", "ToolShedGuy"), False, "lobby", mode="LOBBY", board_cfg=self.board_cfg)
                 elif kind == "BACK":
                     self.net.close()
                     self.app_state = "MENU"
+            elif self.app_state == "LOBBY_CHAT":
+                if kind == "quick_say" and arg:
+                    self.net.send_lobby_chat(arg)
+                    self.irc_lobby_messages.append(("YOU", arg))
+                elif kind == "HOST_SHED":
+                    self.irc_prompt_is_host = True
+                    self._start_irc_connect(True, "shedbar")
+                elif kind == "BACK":
+                    self.net.close()
+                    self.app_state = "ONLINE_MENU"
             elif self.app_state == "ROOM_PROMPT":
                 if kind == "preset_room":
                     self.irc_room_input = arg
@@ -1410,7 +1496,9 @@ class PlasticBoardGame:
                     self._handle_gamepad_actions(gp_acts)
 
             if event.type == VIDEORESIZE and not IS_MOBILE and not IS_WEB:
-                self.screen = pygame.display.set_mode((max(320, event.w), max(420, event.h)), RESIZABLE | DOUBLEBUF)
+                self._resize_desktop_window(event.w, event.h)
+            elif event.type == getattr(pygame, "WINDOWRESIZED", -1) and not IS_MOBILE and not IS_WEB:
+                self._resize_desktop_window(getattr(event, "x", self.screen.get_width()), getattr(event, "y", self.screen.get_height()))
             elif event.type == getattr(pygame, "FINGERDOWN", 1792):
                 pos = self.scale_pos((event.x * self.screen.get_width(), event.y * self.screen.get_height()))
                 self._on_pointer_down(f"f:{event.finger_id}", pos)
@@ -1439,6 +1527,27 @@ class PlasticBoardGame:
                 self._on_keyup(event.key)
 
     def _on_keydown(self, key, uni=""):
+        if key == K_F11 or (key == K_RETURN and (pygame.key.get_mods() & KMOD_ALT)):
+            self.toggle_fullscreen()
+            return
+
+        if self.app_state == "LOBBY_CHAT":
+            if key == K_ESCAPE:
+                self.net.close()
+                self.app_state = "ONLINE_MENU"
+            elif key == K_RETURN:
+                txt_out = self.irc_chat_input.strip()
+                if txt_out:
+                    self.net.send_lobby_chat(txt_out)
+                    self.irc_lobby_messages.append(("YOU", txt_out))
+                    self.irc_chat_input = ""
+                    self.audio.play_click()
+            elif key == K_BACKSPACE:
+                self.irc_chat_input = self.irc_chat_input[:-1]
+            elif uni and uni.isprintable() and len(self.irc_chat_input) < 72:
+                self.irc_chat_input += uni
+            return
+
         if self.app_state == "ROOM_PROMPT":
             if key == K_ESCAPE:
                 self.app_state = "ONLINE_MENU"
@@ -1636,6 +1745,10 @@ class PlasticBoardGame:
             if not self.board.airborne or self.board.grinding:
                 self.board.charging_pop = True
                 self.board.pop_charge = 0.72
+        elif key == K_n:
+            if not self.board.airborne or self.board.grinding:
+                if self.board.pop_ollie(1.02, self.audio, nollie=True):
+                    self.gamepad.rumble("pop")
         elif key in (K_q, K_j):
             if not self.board.airborne and not self.board.grinding:
                 self.board.pop_ollie(0.95, self.audio)
@@ -1652,7 +1765,10 @@ class PlasticBoardGame:
                 self.gamepad.rumble("pop")
             self.board.trigger_shuvit(1)
         elif key == K_z:
-            if self.board.trigger_revert(self.audio):
+            if self.board.grinding or self.board.airborne:
+                if self.board.trigger_darkslide(self.audio):
+                    self.gamepad.rumble("pop", 0.6)
+            elif self.board.trigger_revert(self.audio):
                 self.gamepad.rumble("pop", 0.55)
 
     def _on_keyup(self, key):
@@ -1679,6 +1795,14 @@ class PlasticBoardGame:
             elif cmd == "server_list_error":
                 self.irc_browser_err = msg.get("error", "Browse error")
                 self.irc_browser_loading = False
+            elif cmd == "lobby_chat":
+                self.irc_lobby_messages.append((msg.get("sender", "USER"), msg.get("text", "")))
+                if len(self.irc_lobby_messages) > 60:
+                    self.irc_lobby_messages = self.irc_lobby_messages[-60:]
+            elif cmd == "lobby_names":
+                for nm in msg.get("names", []):
+                    if nm not in self.irc_lobby_names:
+                        self.irc_lobby_names.append(nm)
             elif cmd == "matched":
                 mt = msg.get("match_type", self.net.match_type)
                 mode_map = {"BOARD": "BOARD_DUEL", "BATTLE": "MK_BATTLE", "FREESKATE": "FREE"}
@@ -1828,18 +1952,20 @@ class PlasticBoardGame:
 
         if self.game_mode in ("SNAKE", "HEAT_COMP"):
             self.heat_time = max(0.0, self.heat_time - dt)
-            g = self.park.snake_gates[self.active_gate_idx]
-            d_gate = math.hypot(self.board.x - g["pos"][0], self.board.y - g["pos"][1])
-            if d_gate <= g["r"] + 16.0 and self.board.z >= g["min_z"] - 4.0:
-                self.gates_cleared += 1
-                self.snake_chain += 1
-                if self.game_mode == "SNAKE":
-                    self.heat_time = min(99.0, self.heat_time + 3.5)
-                gate_pts = 200 + 50 * min(8, self.snake_chain)
-                self.board._add_trick(f"GATE {g['id'] + 1}: {g['name']}", gate_pts, (56, 238, 255))
-                self.audio.play_gate()
-                vibrate_android(20)
-                self.active_gate_idx = (self.active_gate_idx + 1) % len(self.park.snake_gates)
+            if self.park.snake_gates:
+                self.active_gate_idx = self.active_gate_idx % len(self.park.snake_gates)
+                g = self.park.snake_gates[self.active_gate_idx]
+                d_gate = math.hypot(self.board.x - g["pos"][0], self.board.y - g["pos"][1])
+                if d_gate <= g["r"] + 16.0 and self.board.z >= g.get("min_z", 0.0) - 4.0:
+                    self.gates_cleared += 1
+                    self.snake_chain += 1
+                    if self.game_mode == "SNAKE":
+                        self.heat_time = min(99.0, self.heat_time + 3.5)
+                    gate_pts = 200 + 50 * min(8, self.snake_chain)
+                    self.board._add_trick(f"GATE {g['id'] + 1}: {g['name']}", gate_pts, (56, 238, 255))
+                    self.audio.play_gate()
+                    vibrate_android(20)
+                    self.active_gate_idx = (self.active_gate_idx + 1) % len(self.park.snake_gates)
             if self.heat_time <= 0.0:
                 self._finish_heat(won=(self.game_mode == "HEAT_COMP"))
         elif self.game_mode == "CHALLENGE":
@@ -1879,6 +2005,7 @@ class PlasticBoardGame:
         if self.game_mode == "MK_BATTLE" and self.battle_mgr:
             extras.update({
                 "player_balloons": self.battle_mgr.player_balloons,
+                "player_orbit_ammo": self.battle_mgr.player_item_ammo if self.battle_mgr.player_item == "TRIPLE_STONES" else 0,
                 "player_shield": self.battle_mgr.player_shield,
                 "rivals": self.battle_mgr.rivals,
                 "crates": self.battle_mgr.crates,
@@ -1982,7 +2109,8 @@ class PlasticBoardGame:
     def _draw_menu_ui(self, target):
         c = self._ui_c
         cx = self.canvas_w // 2
-        header_rect = pygame.Rect(48, 18, self.canvas_w - 96, 214)
+        ui_w = min(self.canvas_w, 960)
+        header_rect = pygame.Rect(cx - (ui_w - 96) // 2, 18, ui_w - 96, 214)
         draw_neon_2027_header(target, self, header_rect)
 
         # Clear Section Headers so Menu groups read at a glance
@@ -2049,14 +2177,17 @@ class PlasticBoardGame:
             elif bid == "STEREO":
                 txt = f"3D R/G: {int(round(self.stereo_strength * 100))}%" if self.stereo_rg else "3D R/G: OFF"
                 bcol = (205, 138, 32) if self.stereo_rg else (64, 76, 102)
+            elif bid == "FULL":
+                txt = "FULL: ON" if self.is_fullscreen else "FULL: OFF"
+                bcol = (56, 152, 112) if self.is_fullscreen else (64, 76, 102)
             draw_glass_rect(target, rect, c(bcol), border_radius=18, is_hovered=(hov or focused or (bid == "STEREO" and self.stereo_rg)))
             if focused:
                 pygame.draw.rect(target, c((72, 236, 255)), rect, 3, border_radius=18)
-            f = self.font_md if bid == "SNAKE" else (self.font_sm if bid not in ("LORE", "CAM", "MUSIC_MUTE", "MUTE", "STEREO") else self.font_xs)
+            f = self.font_md if bid == "SNAKE" else (self.font_sm if bid not in ("LORE", "CAM", "MUSIC_MUTE", "MUTE", "STEREO", "FULL") else self.font_xs)
             draw_outlined_text(target, f, txt, c((255, 255, 255)), c((16, 16, 26)), center=rect.center, offset=2)
 
         tag_lbl = ULTRA_BUILD_TAG if (self.ultra_edition or self.stereo_rg) else GAME_BUILD_TAG
-        foot_txt = f"{tag_lbl}  •  1-6: Park  •  B: Music Mute  •  Z: Revert  •  V: 3D R/G"
+        foot_txt = f"{tag_lbl} • 1-6: Park • N/Z: Nollie/Darkslide • F11: Full • B: Music • V: 3D"
         foot = self.font_xs.render(foot_txt, True, c((212, 224, 244)))
         target.blit(foot, foot.get_rect(center=(cx, self.canvas_h - 36)))
 
@@ -2087,10 +2218,87 @@ class PlasticBoardGame:
             target.blit(self.font_xs.render(f"Best Dist: {self.endless_mgr.best['best_dist_m']}m  |  Best Pts: {self.endless_mgr.best['best_score']:,}", True, c((180, 236, 248))), (40, 128))
         elif self.game_mode == "MK_BATTLE" and self.battle_mgr:
             bm = self.battle_mgr
-            item_lbl = ITEM_LABELS.get(bm.player_item, "NO ITEM (HIT CRATE)")
-            icol = ITEM_COLORS.get(bm.player_item, (180, 195, 220))
-            target.blit(self.font_sm.render(f"ROCKS: {bm.player_balloons}   TIME: {bm.time_left:04.1f}s", True, c((255, 224, 96))), (40, 92))
-            target.blit(self.font_xs.render(f"ITEM [G/X]: {item_lbl}", True, c(icol)), (40, 128))
+            rot_spin = bm.item_roulette_t > 0.0
+            shown_item = bm.player_item
+            if rot_spin:
+                ik = list(ITEM_LABELS.keys())
+                shown_item = ik[int(self.t_sec * 18) % len(ik)]
+            item_lbl = ITEM_LABELS.get(shown_item, "NO ITEM (HIT ? CRATE)")
+            icol = ITEM_COLORS.get(shown_item, (180, 195, 220))
+            t_col = (255, 92, 118) if (bm.overtime or bm.time_left < 15.0) else (255, 224, 96)
+            ot_tag = "  OT!" if bm.overtime else ""
+            target.blit(self.font_sm.render(f"ROCKS: {bm.player_balloons}   TIME: {bm.time_left:04.1f}s{ot_tag}", True, c(t_col)), (40, 92))
+            fx_parts = []
+            if bm.player_shield > 0.0:
+                fx_parts.append(f"SHIELD {bm.player_shield:.1f}s")
+            if bm.player_turbo > 0.0:
+                fx_parts.append(f"TURBO {bm.player_turbo:.1f}s")
+            sub_b = " | ".join(fx_parts) if fx_parts else ("ROLLING..." if rot_spin else "[G/X] Fire Item  •  [B] Brake")
+            target.blit(self.font_xs.render(sub_b, True, c((138, 244, 255) if fx_parts else (196, 212, 232))), (40, 128))
+
+            # Kart Item Roulette HUD Slot (top-left below score card)
+            slot_card = pygame.Rect(22, 182, 396, 66)
+            draw_glass_rect(target, slot_card, c((22, 26, 44, 220)), border_radius=16, dark_mode=True)
+            border_c = icol if shown_item else (72, 236, 255)
+            pygame.draw.rect(target, c(border_c), slot_card, 2, border_radius=16)
+            badge = pygame.Rect(32, 192, 46, 46)
+            pygame.draw.rect(target, c(icol if shown_item else (52, 62, 86)), badge, border_radius=12)
+            ammo_s = f"x{bm.player_item_ammo}" if (not rot_spin and bm.player_item_ammo > 1) else ("?" if (rot_spin or not shown_item) else "!")
+            draw_outlined_text(target, self.font_sm, ammo_s, c((255, 255, 255)), c((16, 16, 26)), center=badge.center, offset=1)
+            slot_hdr = "ITEM ROULETTE" if rot_spin else "ARMED ITEM [G / X]"
+            target.blit(self.font_xs.render(slot_hdr, True, c((180, 206, 232))), (88, 190))
+            lbl_short = item_lbl if len(item_lbl) <= 24 else item_lbl[:22] + ".."
+            target.blit(self.font_sm.render(lbl_short, True, c(icol)), (88, 212))
+
+            # Mini Arena Radar (top-right below HUD buttons)
+            rx, ry, rw, rh = self.canvas_w - 196, 190, 172, 172
+            radar_r = pygame.Rect(rx, ry, rw, rh)
+            draw_glass_rect(target, radar_r, c((14, 20, 34, 218)), border_radius=16, dark_mode=True)
+            pygame.draw.rect(target, c((72, 236, 255)), radar_r, 1, border_radius=16)
+            rcx, rcy = radar_r.centerx, radar_r.centery + 8
+            pts_x = [self.board.x] + [cr["x"] for cr in bm.crates] + [rv.x for rv in bm.rivals]
+            pts_y = [self.board.y] + [cr["y"] for cr in bm.crates] + [rv.y for rv in bm.rivals]
+            span = max(820.0, max([abs(v) for v in pts_x] + [abs(v) for v in pts_y]) * 1.12)
+            rad_sc = (rw * 0.40) / span
+            pygame.draw.line(target, c((42, 62, 86)), (rx + 10, rcy), (rx + rw - 10, rcy), 1)
+            pygame.draw.line(target, c((42, 62, 86)), (rcx, ry + 26), (rcx, ry + rh - 10), 1)
+            if bm.house_ring:
+                hx = int(rcx + bm.house_ring["x"] * rad_sc)
+                hy = int(rcy + bm.house_ring["y"] * rad_sc)
+                hr = max(6, int(bm.house_ring.get("r", 76.0) * rad_sc))
+                pygame.draw.circle(target, c((255, 86, 188)), (hx, hy), hr, 1)
+            for cr in bm.crates:
+                if not cr.get("active", True):
+                    continue
+                kx = int(rcx + cr["x"] * rad_sc)
+                ky = int(rcy + cr["y"] * rad_sc)
+                pygame.draw.rect(target, c((255, 224, 68)), (kx - 3, ky - 3, 6, 6))
+            for pr in bm.projectiles:
+                px_r = int(rcx + pr["x"] * rad_sc)
+                py_r = int(rcy + pr["y"] * rad_sc)
+                pygame.draw.circle(target, c(pr.get("color", (255, 130, 50))), (px_r, py_r), 3)
+            for rv in bm.rivals:
+                if rv.balloons <= 0:
+                    continue
+                vx_r = int(rcx + rv.x * rad_sc)
+                vy_r = int(rcy + rv.y * rad_sc)
+                pygame.draw.circle(target, c((255, 76, 136)), (vx_r, vy_r), 5)
+                pygame.draw.circle(target, c((255, 255, 255)), (vx_r, vy_r), 5, 1)
+            px_d = int(rcx + self.board.x * rad_sc)
+            py_d = int(rcy + self.board.y * rad_sc)
+            dx_h = math.cos(self.board.yaw) * 8.0
+            dy_h = math.sin(self.board.yaw) * 8.0
+            tri = [
+                (int(px_d + dx_h), int(py_d + dy_h)),
+                (int(px_d - dy_h * 0.65 - dx_h * 0.5), int(py_d + dx_h * 0.65 - dy_h * 0.5)),
+                (int(px_d + dy_h * 0.65 - dx_h * 0.5), int(py_d - dx_h * 0.65 - dy_h * 0.5)),
+            ]
+            pygame.draw.polygon(target, c((72, 244, 255)), tri)
+            if bm.player_shield > 0.0:
+                pygame.draw.circle(target, c((255, 218, 72)), (px_d, py_d), 9, 1)
+            target.blit(self.font_xs.render("RADAR", True, c((160, 224, 255))), (rx + 12, ry + 6))
+            if bm.overtime:
+                draw_outlined_text(target, self.font_sm, "FINAL HAMMER OVERTIME!", c((255, 96, 142)), c((14, 16, 26)), center=(cx, 158), offset=2)
         elif self.game_mode == "BOARD_DUEL" and self.board_mgr:
             bm = self.board_mgr
             p_str = bm.LETTERS[:bm.player_letters].ljust(5, "_")
@@ -2144,17 +2352,29 @@ class PlasticBoardGame:
                 pygame.draw.circle(target, (255, 0, 0), (rect.left + 16, rect.centery), 6)
                 pygame.draw.circle(target, (0, 255, 0), (rect.right - 16, rect.centery), 6)
 
-        banner_y = 260 if self.game_mode != "CHALLENGE" else 376
+        banner_y = 268 if self.game_mode != "CHALLENGE" else 376
+        banner_cx = (self.canvas_w - 208) // 2 if self.game_mode == "MK_BATTLE" else cx
+        banner_max_w = (self.canvas_w - 240) if self.game_mode == "MK_BATTLE" else (self.canvas_w - 48)
+        b_str = ""
+        b_col = (255, 232, 110)
         if self.board.combo_score > 0:
             chain_txt = " + ".join(self.board.combo_tricks[-2:])
             if len(self.board.combo_tricks) > 2:
                 chain_txt = f"... + {chain_txt}"
-            c_txt = f"{chain_txt}   |   {self.board.combo_score} x {self.board.combo_mult}"
-            bf = self.font_md if self.font_md.size(c_txt)[0] <= self.canvas_w - 48 else self.font_sm
-            draw_outlined_text(target, bf, c_txt, c((255, 232, 110)), c((14, 18, 26)), center=(cx, banner_y), offset=2)
+            b_str = f"{chain_txt}   |   {self.board.combo_score} x {self.board.combo_mult}"
         elif self.board.banner_timer > 0.0:
-            bf = self.font_md if self.font_md.size(self.board.banner_text)[0] <= self.canvas_w - 48 else self.font_sm
-            draw_outlined_text(target, bf, self.board.banner_text, c(self.board.banner_color), c((14, 18, 26)), center=(cx, banner_y), offset=2)
+            b_str = self.board.banner_text
+            b_col = self.board.banner_color
+        if b_str:
+            if self.font_md.size(b_str)[0] <= banner_max_w:
+                bf = self.font_md
+            elif self.font_sm.size(b_str)[0] <= banner_max_w:
+                bf = self.font_sm
+            else:
+                bf = self.font_xs
+                while len(b_str) > 24 and bf.size(b_str)[0] > banner_max_w:
+                    b_str = b_str[:-4] + "..."
+            draw_outlined_text(target, bf, b_str, c(b_col), c((14, 18, 26)), center=(banner_cx, banner_y), offset=2)
 
     def _draw_play_hud_bot(self, target, y_off=0):
         c = self._ui_c
@@ -2182,7 +2402,10 @@ class PlasticBoardGame:
     def _draw_overlay_modal_ui(self, target, title, title_col, stats_lines, buttons):
         c = self._ui_c
         cx, cy = self.canvas_w // 2, self.canvas_h // 2
-        box = pygame.Rect(92, cy - 390, self.canvas_w - 184, 790)
+        ui_w = min(self.canvas_w, 960)
+        box_w = ui_w - 184
+        box_h = 840 if len(buttons) >= 5 else 790
+        box = pygame.Rect(cx - box_w // 2, cy - box_h // 2, box_w, box_h)
         draw_glass_rect(target, box, c((20, 20, 38, 236)), border_radius=28, dark_mode=True)
         pygame.draw.rect(target, c((255, 68, 178)), box.inflate(-4, -4), 2, border_radius=26)
         draw_outlined_text(target, self.font_title, title, c(title_col), c((12, 16, 24)), center=(cx, cy - 300), offset=3)
@@ -2195,8 +2418,18 @@ class PlasticBoardGame:
 
         for bid, label, col, rect in buttons:
             hov = (not IS_MOBILE) and rect.collidepoint(self.mouse_pos.x, self.mouse_pos.y)
-            txt = f"CAM: {self.cam.mode}" if bid == "CAM" else (("MUSIC: OFF (SFX ON)" if self.audio.music_muted else "MUSIC: ON") if bid == "MUSIC_MUTE" else label)
-            bcol = ((158, 64, 74) if self.audio.music_muted else (44, 142, 168)) if bid == "MUSIC_MUTE" else col
+            if bid == "CAM":
+                txt = f"CAM: {self.cam.mode}"
+                bcol = col
+            elif bid == "MUSIC_MUTE":
+                txt = "MUSIC: OFF (SFX ON)" if self.audio.music_muted else "MUSIC: ON"
+                bcol = (158, 64, 74) if self.audio.music_muted else (44, 142, 168)
+            elif bid == "FULL":
+                txt = "FULLSCREEN: ON (F11)" if self.is_fullscreen else "FULLSCREEN: OFF (F11)"
+                bcol = (56, 152, 112) if self.is_fullscreen else col
+            else:
+                txt = label
+                bcol = col
             draw_glass_rect(target, rect, c(bcol), border_radius=20, is_hovered=hov)
             draw_outlined_text(target, self.font_md, txt, c((255, 255, 255)), c((14, 18, 24)), center=rect.center, offset=2)
 
@@ -2245,7 +2478,7 @@ class PlasticBoardGame:
             draw_lore_screen(target, self)
         elif self.app_state == "HEAT_WAIT":
             draw_heat_wait_screen(target, self)
-        elif self.app_state in ("ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING"):
+        elif self.app_state in ("ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING", "LOBBY_CHAT"):
             draw_online_screens(target, self)
         elif self.app_state == "PAUSED":
             stats = [
@@ -2297,8 +2530,8 @@ class PlasticBoardGame:
 
         if self.app_state != "PLAY":
             dim_rgba = (12, 14, 26, 20 if self.app_state == "REPLAY" else 165)
-            st_key = (self.stereo_rg, self.stereo_strength, self.ultra_edition)
-            if self.app_state in ("MENU", "DESIGNER", "NET_CONNECTING", "ROOM_PROMPT", "REPLAY"):
+            st_key = (self.stereo_rg, self.stereo_strength, self.ultra_edition, self.is_fullscreen, self.canvas_w, self.canvas_h)
+            if self.app_state in ("MENU", "DESIGNER", "NET_CONNECTING", "ROOM_PROMPT", "REPLAY", "LOBBY_CHAT"):
                 modal_key = (
                     self.app_state,
                     int(self.t_sec * 15),
@@ -2306,6 +2539,9 @@ class PlasticBoardGame:
                     self.designer_focus_row,
                     self.menu_focus,
                     self.irc_room_input,
+                    self.irc_chat_input,
+                    len(self.irc_lobby_messages),
+                    len(self.irc_lobby_names),
                     self.replay_paused,
                     self.replay_speed,
                     st_key,
@@ -2348,6 +2584,11 @@ class PlasticBoardGame:
                 self.endless_mgr.hearts if self.endless_mgr else 0,
                 self.battle_mgr.player_balloons if self.battle_mgr else 0,
                 self.battle_mgr.player_item if self.battle_mgr else "",
+                self.battle_mgr.player_item_ammo if self.battle_mgr else 0,
+                self.battle_mgr.overtime if self.battle_mgr else False,
+                int(self.t_sec * 12) if self.game_mode == "MK_BATTLE" else 0,
+                self.is_fullscreen,
+                (self.canvas_w, self.canvas_h),
                 self.board_mgr.status_banner() if self.board_mgr else "",
                 tuple(self.board.objectives.values()) if self.game_mode == "CHALLENGE" else (),
                 self.cam.mode,
@@ -2444,7 +2685,7 @@ class PlasticBoardGame:
             self.t_sec += dt
 
             self.audio.process_pending()
-            self.audio.update_music(self.app_state in ("MENU", "PLAY", "DESIGNER", "LORE", "CAREER", "PARK_BUILDER", "REPLAY", "ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING", "HEAT_WAIT"))
+            self.audio.update_music(self.app_state in ("MENU", "PLAY", "DESIGNER", "LORE", "CAREER", "PARK_BUILDER", "REPLAY", "ONLINE_MENU", "ROOM_PROMPT", "SERVER_BROWSER", "NET_CONNECTING", "HEAT_WAIT", "LOBBY_CHAT"))
             self._poll_irc_events()
             self._process_events()
             if self.app_state == "PLAY":

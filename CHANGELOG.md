@@ -5,6 +5,25 @@ The project is and always will be licensed under the **GNU General Public Licens
 
 ---
 
+## [0.7.0] — 2027-01-02
+### Added
+- **Fullscreen Shortcut & Zero-Black-Bar Widescreen Rescaling (`F11` / `Alt+Enter` / `FULL` Button):** Added fullscreen toggle across Keyboard (`F11` / `Alt+Enter`), Menu footer row, and Pause overlay (`FULL: ON/OFF`). Desktop windows dynamically resize virtual canvas dimensions (`_sync_canvas_to_screen`) so `16:9` fullscreen fills edge-to-edge without black pillarbox bars while keeping UI screens and menus centered (`min(canvas_w, 960)`). Handles both `VIDEORESIZE` and `WINDOWRESIZED` events cleanly.
+- **Kart Balloon-Battle Style Overhaul for Curling Rock Battle:**
+  - Terrain-snapped `?` Mystery Ice Cubes across all 6 parks (`battle_crate_spots` + `surface_info` snapping so crates never spawn underground), rendered with spinning beveled cubes, pulsing cyan ground halo rings, vertical light beacons, and `? ITEM` tags.
+  - **Kart Item Roulette & Mini Arena Radar:** Top-left spinning Item Roulette HUD slot with ammo badge (`x3`) and active Shield/Turbo timers, paired with a top-right corner **Arena Radar** plotting every player arrow, rival marker, live projectile, `?` crate, and shifting Curling House Ring.
+  - **Expanded Arsenal:** `TRIPLE_STONES` (3 rotating orbiting granite stones that launch one by one), `SEEKER_STONE` (homing Skipper Stone), `LOVE_BOMB` (wall-ricocheting Bumper Boulder with up to 4 bounces), `SUNTAN_SLICK` (3-puddle Melt Slick cluster), `BIKINI_SHIELD` (Sweep Star Shield that blocks hits and steals up to 3 rocks on body contact), `DISCO_BLAST`, and `BLUE_PILL` (`4.2s` Turbo).
+  - **Sudden Death Final Hammer Overtime:** Tied Rock Battle matches on time expiration automatically enter `+15s` **FINAL HAMMER OVERTIME** with an on-screen countdown banner.
+- **Public `irc.rizon.net:6667` `#pbgf_lobby` Lounge & Combined Room Browser:** Added persistent live `#pbgf_lobby` IRC hangout chat (`LOBBY_CHAT`), real-time `NAMES` player list, quick banter buttons, `[HOST]` beacon announcements, IRC `TOPIC` room metadata, and combined `#pbgf_*` + `#wincurl*` discovery in `ONLINE ROOMS`.
+- **New Fingerboard Tricks — `N` Nollie & `Z` Darkslide:** Pop nose-first Nollies (`N`) and invert into deck-upside-down `DARKSLIDE` rail grinds (`Z` in air or inverted rail catch for `210` pts/sec) alongside `Z` grounded 180 Reverts.
+- **Backwards-Compatible Version Bumps:** Updated package, save/replay format (`v: 7` / `version: 7`), Android (`version = 0.7.0`, `android.numeric_version = 13`), CI itch/iOS workflows, and launcher `icon.png`.
+
+### Changed & Fixed
+- **Endless Mode Slope Pitch Fix:** Fixed inverted surface-normal sign (`slope_pitch = clamp(-(nx * fwd_x + ny * fwd_y) * 1.15, ...)`) in `physics_board.py` so downhill riding on *Booze Boulevard* aligns the deck with the `-0.21` downhill grade instead of lifting nose-up into a tail manual.
+- **Risser's Beach Bikini Rename:** Renamed `"SOUTH BEACH BIKINI"` / `"BEACH BIKINI"` / `"Baywatch Neon"` across `board_customizer.py`, `renderer_3d.py`, `park_beach_sandbox.py`, and `universe_lore.py` to `"RISSER'S BEACH BIKINI"` / `"RISSER'S BIKINI"` / `"Risser's Surf"`, preserving seamless backward compatibility for older JSON configs.
+- **Snake Gate Height Safety:** Guarded `g.get("min_z", 0.0)` across parks without custom `min_z` gate fields (`park_beach_sandbox.py`, `park_indoor_lounge.py`, `park_builder.py`).
+
+---
+
 ## [0.6.0] — 2027-01-01
 ### Changed & Rebranded
 - Dropped the "Tool Dude Cyber Lounge" subtitle in favor of **Plastic Board Got Fingered (PBGF)** / **PBGF Tool Shed Bar (`OPEN LATE 2027`)** across menu signage, `GAME_BUILD_TAG`, `icon.png`, IRC default nick (`PB_ToolShedGuy`), board presets (`TOOL SHED GUY 87`), AI opponent (`Tool Shed Guy Bot`), custom park default (`MY SHED BAR`), and story lore.

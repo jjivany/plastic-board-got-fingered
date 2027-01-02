@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plastic-board-got-fingered"
-version = "0.6.0"
-description = "Version 6.0 (Plastic Board Got Fingered / PBGF): A 3D fingerboarding parody featuring The Tool Shed Guy & original cast, 6 skateparks + 7x9 Custom Park Builder, 5-Stop Story Career Tour, 4-Skater Curling Rock Battle with House Ring, Ghost Runs & Replay Theatre, Revert + Lip Axle Stalls, 7 unique chiptunes + music mute, B.O.A.R.D. Duels, JSON Board Designer, universal SDL gamepads, and toggleable Red(L)/Green(R) 3D. Always GPLv3."
+version = "0.7.0"
+description = "Version 7.0 (Plastic Board Got Fingered / PBGF): Fullscreen widescreen desktop scaling (F11 / Alt+Enter), Risser's Beach Bikini, Kart-style Curling Rock Battle (Item Roulette, Triple Orbiting Stones, Seeking Skipper, Wall-Bouncing Boulder, Radar, Final Hammer Overtime), live public IRC #pbgf_lobby hangout + #wincurl* server browser, Nollie & Darkslide, 6 skateparks + 7x9 Builder, Endless Booze Blvd, 5-Stop Career Tour, and toggleable Red(L)/Green(R) 3D. Always GPLv3."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
